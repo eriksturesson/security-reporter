@@ -7,57 +7,108 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
-  build-and-publish:
+  verify-and-pack:
+    if: github.ref_type == 'tag' && (github.event_name != 'release' || !github.event.release.prerelease)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
         with:
-          node-version: "18"
-          cache: "npm"
-          registry-url: "https://registry.npmjs.org"
-
-      - name: Install Chromium (for puppeteer-core)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y chromium-browser fonts-liberation
-          echo "PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser" >> $GITHUB_ENV
-
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
-
-      - name: Build
-        run: npm run build --if-present
-
-      - name: Run tests
-        run: npm test --if-present
-
-      - name: Generate CycloneDX SBOM
-        run: |
-          # Uses Anchore Syft docker image to generate CycloneDX XML SBOM
-          docker run --rm -v "${{ github.workspace }}:/workdir" -w /workdir anchore/syft:latest -o cyclonedx-xml=sbom.xml .
-
-      - name: Upload SBOM to release
-        if: github.event_name == 'release'
-        uses: actions/upload-release-asset@v1
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
         with:
-          upload_url: ${{ github.event.release.upload_url }}
-          asset_path: sbom.xml
-          asset_name: sbom-${{ github.sha }}.xml
-          asset_content_type: application/xml
-
-      - name: Configure npm auth for npmjs.com
+          node-version: 22
+      - run: npm install --global npm@11
+      - name: Verify release tag and ancestry
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          echo "//registry.npmjs.org/:_authToken=${{ secrets.NPM_TOKEN }}" > ~/.npmrc
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          test "$RELEASE_TAG" = "v$version"
+          git merge-base --is-ancestor HEAD refs/remotes/origin/master
+          test "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" = false
+      - run: npm ci --ignore-scripts --no-audit
+      - run: npm audit --audit-level=high
+      - run: npm run build
+      - run: npm test
+      - run: node --test test/pdf-resource-policy.cjs
+      - name: Render synthetic PDF with sandboxed Chrome
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PUPPETEER_EXECUTABLE_PATH="$(command -v google-chrome)"
+          node --test test/pdf-browser-smoke.cjs
+      - name: Pack verified code and generate production SBOM
+        shell: bash
+        run: |
+          set -euo pipefail
+          node dist/cli.js --help
+          node dist/cli.js --version
+          mkdir release-out
+          npm pack --ignore-scripts --pack-destination release-out
+          npm sbom --omit=dev --sbom-format cyclonedx > release-out/sbom.json
+          node -e "JSON.parse(require('fs').readFileSync('release-out/sbom.json','utf8'))"
+          cd release-out
+          sha256sum *.tgz sbom.json > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-release
+          path: release-out/
+          if-no-files-found: error
+          retention-days: 7
 
-      - name: Publish to npmjs.com
+  attach-sbom:
+    needs: verify-and-pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-release
+          path: release-out
+      - name: Attach verified SBOM to the published release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          cd release-out
+          sha256sum -c SHA256SUMS
+          gh release upload "$RELEASE_TAG" sbom.json --repo "$GITHUB_REPOSITORY"
+
+  publish:
+    needs: [verify-and-pack, attach-sbom]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-release
+          path: release-out
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - run: npm install --global npm@11
+      - name: Verify package integrity
+        working-directory: release-out
+        run: sha256sum -c SHA256SUMS
+      - name: Publish only the verified tarball
+        shell: bash
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          npm publish --registry https://registry.npmjs.org
+          set -euo pipefail
+          test -n "$NODE_AUTH_TOKEN"
+          npm publish release-out/*.tgz --ignore-scripts --registry https://registry.npmjs.org
