@@ -22,7 +22,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npm pkg set 'dependencies.puppeteer=^25.19.0'
+          npm pkg set 'dependencies.puppeteer=^25.19.0' 'engines.node=>=22.12.0'
           npm install --package-lock-only --ignore-scripts --no-audit
           status=0
           npm audit fix --package-lock-only --ignore-scripts --audit-level=high || status=$?
@@ -48,3 +48,23 @@ jobs:
           export PUPPETEER_EXECUTABLE_PATH="$(command -v google-chrome)"
           node --test test/pdf-browser-smoke.cjs
       - run: npm audit --audit-level=high
+      - name: Export verified public lock metadata for the remote Git edit
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const crypto = require('node:crypto');
+          const bytes = fs.readFileSync('package-lock.json');
+          const lock = JSON.parse(bytes);
+          if (lock.name !== 'security-reporter' || lock.packages[''].engines.node !== '>=22.12.0') throw Error('unexpected lock identity');
+          for (const pkg of Object.values(lock.packages)) {
+            if (pkg.resolved) {
+              const u = new URL(pkg.resolved);
+              if (u.origin !== 'https://registry.npmjs.org' || u.username || u.password || u.search || u.hash) throw Error('non-public resolved URL');
+            }
+          }
+          console.log('PUBLIC_LOCK_SHA256:' + crypto.createHash('sha256').update(bytes).digest('hex'));
+          const encoded = bytes.toString('base64');
+          for (let i = 0; i < encoded.length; i += 2048) console.log('PUBLIC_LOCK_CHUNK:' + (i/2048) + ':' + encoded.slice(i,i+2048));
+          console.log('PUBLIC_LOCK_END:' + encoded.length);
+          NODE
