@@ -55,8 +55,9 @@
     "report": "npm run security-reporter",
     "start": "npm run security-reporter",
     "dev": "ts-node src/cli.ts",
-    "test": "vitest",
-    "lint": "echo \"No linter configured yet\" && exit 0"
+    "test": "vitest run",
+    "lint": "echo \"No linter configured yet\" && exit 0",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "chalk": "^4.1.2",
