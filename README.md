@@ -14,6 +14,8 @@ Security and quality reporting for Node.js projects — local scans that produce
 
 Install
 
+Requires Node.js 22.12.0 or newer. Node.js 22 and 24 are verified by CI. Older Node.js runtimes are no longer supported by the upgraded PDF rendering dependency.
+
 ```bash
 # Global (run `security-reporter` directly)
 npm install -g security-reporter
