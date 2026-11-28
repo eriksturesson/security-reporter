@@ -33,7 +33,7 @@
     "url": "https://github.com/eriksturesson/security-reporter/issues"
   },
   "engines": {
-    "node": ">=16"
+    "node": ">=22.12.0"
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -55,15 +55,16 @@
     "report": "npm run security-reporter",
     "start": "npm run security-reporter",
     "dev": "ts-node src/cli.ts",
-    "test": "vitest",
-    "lint": "echo \"No linter configured yet\" && exit 0"
+    "test": "vitest run",
+    "lint": "echo \"No linter configured yet\" && exit 0",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "chalk": "^4.1.2",
     "commander": "^11.1.0",
     "depcheck": "^1.4.7",
     "dotenv": "^16.5.0",
-    "puppeteer": "^24.37.2"
+    "puppeteer": "^25.19.0"
   },
   "devDependencies": {
     "@types/node": "^22.19.8",

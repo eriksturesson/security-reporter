@@ -1,6 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as os from "os";
+import { pathToFileURL } from "url";
 
 /**
  * FIX #10: Secure Puppeteer configuration
@@ -65,23 +66,24 @@ export const savePdfFromHtml = async (htmlPath: string, outputPath?: string): Pr
     try {
       const page = await browser.newPage();
 
-      // FIX: Don't bypass CSP
+      // Generated reports are static HTML; never execute report scripts.
+      await page.setJavaScriptEnabled(false);
       await page.setBypassCSP(false);
 
       // FIX: Block external resources for security
       await page.setRequestInterception(true);
 
-      const fileUrl = `file://${path.resolve(htmlPath)}`;
+      const fileUrl = pathToFileURL(path.resolve(htmlPath)).href;
 
       page.on("request", (request: any) => {
         const url = request.url();
 
         // Only allow the HTML file itself
-        if (url === fileUrl || url.startsWith("file://")) {
+        if (url === fileUrl) {
           request.continue();
         } else {
-          // Block all external resources (network requests)
-          console.log(`[Security] Blocked external resource: ${url}`);
+          // Block every other resource, including local files, without logging its URL.
+          console.log("[Security] Blocked unexpected report resource");
           request.abort();
         }
       });
