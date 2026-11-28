@@ -32,6 +32,12 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: node --test test/pdf-resource-policy.cjs
+      - name: Render a synthetic PDF with sandboxed Chrome
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PUPPETEER_EXECUTABLE_PATH="$(command -v google-chrome)"
+          node --test test/pdf-browser-smoke.cjs
       - name: Verify packed CLI without publication
         shell: bash
         run: |
