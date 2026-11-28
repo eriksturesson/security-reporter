@@ -1,0 +1,50 @@
+name: Temporary dependency candidate (HOME-471)
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - '.github/workflows/dependency-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --global npm@11
+      - name: Generate candidate lock without publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm pkg set 'dependencies.puppeteer=^25.19.0'
+          npm install --package-lock-only --ignore-scripts --no-audit
+          status=0
+          npm audit fix --package-lock-only --ignore-scripts --audit-level=high || status=$?
+          echo "Candidate audit-fix exit: $status; independent audit below remains mandatory."
+          npm ci --ignore-scripts --no-audit
+          node -e "const p=require('./node_modules/puppeteer/package.json'); console.log('Candidate Puppeteer',p.version,'engines',JSON.stringify(p.engines))"
+      - name: Store public dependency manifests only
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-candidate-manifests
+          path: |
+            package.json
+            package-lock.json
+          retention-days: 1
+          if-no-files-found: error
+      - run: npm run build
+      - run: npm test
+      - run: node --test test/pdf-resource-policy.cjs
+      - name: Render synthetic PDF with sandboxed Chrome
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PUPPETEER_EXECUTABLE_PATH="$(command -v google-chrome)"
+          node --test test/pdf-browser-smoke.cjs
+      - run: npm audit --audit-level=high
