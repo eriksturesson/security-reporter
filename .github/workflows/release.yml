@@ -117,8 +117,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
-      - run: npm install --global npm@11
+      - name: Prepare clean npm OIDC configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" && test -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}"
+          echo "GitHub OIDC request context available."
+          npm --version
+          node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); if (!(a>11 || (a===11 && (b>5 || (b===5 && c>=1))))) process.exit(1)' "$(npm --version)"
+          umask 077
+          config="$(mktemp "$RUNNER_TEMP/npm-oidc.XXXXXX")"
+          printf 'registry=https://registry.npmjs.org/\n' > "$config"
+          printf 'NPM_CONFIG_USERCONFIG=%s\nNPM_CONFIG_GLOBALCONFIG=%s\n' "$config" /dev/null >> "$GITHUB_ENV"
       - name: Verify package integrity
         working-directory: release-out
         run: sha256sum -c SHA256SUMS
@@ -127,7 +137,26 @@ jobs:
         run: |
           set -euo pipefail
           # npm CLI exchanges the GitHub OIDC identity; no npm token.
-          npm publish "$PWD"/release-out/*.tgz --ignore-scripts --registry https://registry.npmjs.org
+          unset NODE_AUTH_TOKEN NPM_TOKEN NPM_CONFIG__AUTH NPM_CONFIG__AUTHTOKEN NPM_CONFIG_AUTH_TOKEN
+          test ! -e .npmrc
+          log="$(mktemp "$RUNNER_TEMP/npm-publish.XXXXXX")"
+          trap 'rm -f "$log"' EXIT
+          if npm publish "$PWD"/release-out/*.tgz --ignore-scripts --registry https://registry.npmjs.org --loglevel verbose >"$log" 2>&1; then
+            echo "npm publication succeeded."
+          else
+            # Report only fixed diagnostic categories, never raw auth logs or tokens.
+            if grep -qi 'oidc.*token exchange.*package not found' "$log"; then
+              echo "::error::OIDC exchange rejected: package/publisher not found."
+            elif grep -Eqi 'oidc.*(failed|error)' "$log"; then
+              echo "::error::OIDC exchange failed; check publisher identity and allowed actions."
+            elif grep -qi 'oidc' "$log"; then
+              echo "::error::OIDC was attempted; npm publish failed."
+            else
+              echo "::error::No OIDC diagnostic observed; npm publish failed."
+            fi
+            grep -E '^npm error code [A-Z0-9_]+$' "$log" || true
+            exit 1
+          fi
 
   recover-publish:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.recovery_tag != '' && inputs.recovery_run_id != ''
@@ -182,8 +211,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
-      - run: npm install --global npm@11
+      - name: Prepare clean npm OIDC configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" && test -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}"
+          echo "GitHub OIDC request context available."
+          npm --version
+          node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); if (!(a>11 || (a===11 && (b>5 || (b===5 && c>=1))))) process.exit(1)' "$(npm --version)"
+          umask 077
+          config="$(mktemp "$RUNNER_TEMP/npm-oidc.XXXXXX")"
+          printf 'registry=https://registry.npmjs.org/\n' > "$config"
+          printf 'NPM_CONFIG_USERCONFIG=%s\nNPM_CONFIG_GLOBALCONFIG=%s\n' "$config" /dev/null >> "$GITHUB_ENV"
       - name: Publish the original verified archive
         shell: bash
         env:
@@ -192,7 +231,26 @@ jobs:
           set -euo pipefail
           # Recovery publishes the original verified artifact, not a build of
           # this master commit. Do not attach misleading source provenance.
-          npm publish "$PWD/release-out/security-reporter-${RECOVERY_TAG#v}.tgz" --ignore-scripts --provenance=false --registry https://registry.npmjs.org
+          unset NODE_AUTH_TOKEN NPM_TOKEN NPM_CONFIG__AUTH NPM_CONFIG__AUTHTOKEN NPM_CONFIG_AUTH_TOKEN
+          test ! -e .npmrc
+          log="$(mktemp "$RUNNER_TEMP/npm-publish.XXXXXX")"
+          trap 'rm -f "$log"' EXIT
+          if npm publish "$PWD/release-out/security-reporter-${RECOVERY_TAG#v}.tgz" --ignore-scripts --provenance=false --registry https://registry.npmjs.org --loglevel verbose >"$log" 2>&1; then
+            echo "npm publication succeeded."
+          else
+            # Report only fixed diagnostic categories, never raw auth logs or tokens.
+            if grep -qi 'oidc.*token exchange.*package not found' "$log"; then
+              echo "::error::OIDC exchange rejected: package/publisher not found."
+            elif grep -Eqi 'oidc.*(failed|error)' "$log"; then
+              echo "::error::OIDC exchange failed; check publisher identity and allowed actions."
+            elif grep -qi 'oidc' "$log"; then
+              echo "::error::OIDC was attempted; npm publish failed."
+            else
+              echo "::error::No OIDC diagnostic observed; npm publish failed."
+            fi
+            grep -E '^npm error code [A-Z0-9_]+$' "$log" || true
+            exit 1
+          fi
       - name: Verify actual public registry archive and consumer
         shell: bash
         env:
