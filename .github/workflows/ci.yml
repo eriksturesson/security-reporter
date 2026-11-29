@@ -28,8 +28,6 @@ jobs:
           cache: npm
       - run: npm install --global npm@11
       - run: npm --version
-      - name: Temporary lockfile generation (remove before merge)
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - run: npm ci --ignore-scripts --no-audit
       - run: npm run build
       - run: npm test
@@ -92,22 +90,5 @@ jobs:
           cache: npm
       - run: npm install --global npm@11
       - run: npm --version
-      - name: Temporary lockfile generation (remove before merge)
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - run: npm ci --ignore-scripts --no-audit
       - run: npm audit --audit-level=high
-  lockfile-bootstrap:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: npm install --global npm@11
-      - run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-      - name: Emit generated public lockfile for review
-        run: node -e 'for(const line of require("fs").readFileSync("package-lock.json","utf8").trimEnd().split("\n")) console.log("LOCKFILE_JSON:"+line)'
