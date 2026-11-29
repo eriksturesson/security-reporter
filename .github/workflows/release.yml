@@ -51,7 +51,9 @@ jobs:
           node dist/cli.js --help
           node dist/cli.js --version
           mkdir release-out
-          npm pack --ignore-scripts --pack-destination release-out
+          npm pack --json --ignore-scripts --pack-destination release-out > release-out/pack.json
+          node tools/verify-package-inventory.cjs release-out/pack.json
+          rm release-out/pack.json
           npm sbom --omit=dev --sbom-format cyclonedx > release-out/sbom.json
           node -e "JSON.parse(require('fs').readFileSync('release-out/sbom.json','utf8'))"
           tmp="$(mktemp -d)"
@@ -89,7 +91,7 @@ jobs:
           set -euo pipefail
           cd release-out
           sha256sum -c SHA256SUMS
-          gh release upload "$RELEASE_TAG" sbom.json --repo "$GITHUB_REPOSITORY"
+          gh release upload "$RELEASE_TAG" sbom.json SHA256SUMS --repo "$GITHUB_REPOSITORY"
 
   publish:
     needs: [verify-and-pack, attach-sbom]
