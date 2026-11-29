@@ -56,8 +56,8 @@ export async function checkUnusedDependencies(config: QualityConfig): Promise<Ch
     while (pending.length) {
       const next = pending.pop();
       if (typeof next === "string") note(next);
-      else if (Array.isArray(next)) pending.push(...next);
-      else if (next && typeof next === "object") pending.push(...Object.values(next));
+      else if (Array.isArray(next)) { for (const value of next) pending.push(value); }
+      else if (next && typeof next === "object") { for (const value of Object.values(next)) pending.push(value); }
     }
   };
   // Don't count dependency declarations themselves as usage.
