@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [22, 24]
+        node: [22, 24, 26]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -50,6 +50,14 @@ jobs:
           npm sbom --omit=dev --sbom-format cyclonedx > "$tmp/sbom.json"
           node -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1])); if(s.bomFormat!=="CycloneDX") process.exit(1)' "$tmp/sbom.json"
           (cd "$tmp" && sha256sum *.tgz sbom.json > SHA256SUMS && sha256sum -c SHA256SUMS)
+          consumer="$tmp/consumer"
+          mkdir "$consumer"
+          npm install --prefix "$consumer" --ignore-scripts --no-audit --no-fund "$tmp"/security-reporter-*.tgz
+          version="$(node -p 'require("./package.json").version')"
+          test "$("$consumer/node_modules/.bin/security-reporter" --version)" = "$version"
+          test "$("$consumer/node_modules/.bin/sr" --version)" = "$version"
+          "$consumer/node_modules/.bin/security-reporter" --help > /dev/null
+          node -e 'const assert=require("node:assert/strict"); const {createRequire}=require("node:module"); const r=createRequire(process.argv[1]+"/package.json"); assert.equal(typeof r("security-reporter"),"object")' "$consumer"
 
   audit:
     runs-on: ubuntu-latest
@@ -66,3 +74,20 @@ jobs:
       - run: npm --version
       - run: npm ci --ignore-scripts --no-audit
       - run: npm audit --audit-level=high
+  release-registry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Check existing public version and candidate availability
+        run: |
+          set -euo pipefail
+          npm view security-reporter version --registry=https://registry.npmjs.org --json > "$RUNNER_TEMP/current.json"
+          npm view security-reporter versions --registry=https://registry.npmjs.org --json > "$RUNNER_TEMP/versions.json"
+          node -e 'const a=require("node:assert/strict");const d=process.env.RUNNER_TEMP;const current=require(d+"/current.json");const versions=require(d+"/versions.json");const candidate=require("./package.json").version;console.log("Current registry version:",current);a.equal(candidate,"2.0.0");a.equal(current,"1.1.0");a.ok(Array.isArray(versions)&&!versions.includes(candidate));console.log("Candidate unused:",candidate)'
