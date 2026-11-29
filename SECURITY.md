@@ -77,6 +77,6 @@ Security policy reminders
 
 Executable auto-discovered JavaScript config is denied by default. `--allow-js-config` is for explicitly trusted projects only. JSON is data, but it can enable checks that call external tools. This scanner is not a sandbox; scan untrusted repositories in an isolated least-privilege environment with no production credentials. Do not treat successful output as proof that every security risk is absent.
 
-The current release candidate's dependency audit has previously reported GHSA-g3hv-75wg-m249 (Moderate) via depcheck/minimatch. Upstream depcheck is archived, and minimatch's fixed version is outside its declared compatible range. Do not silently override it in a library: npm root overrides are not inherited by downstream consumers. Replace the analyzer only after equivalent detection and consumer-level audit tests. Do not scan attacker-controlled input on a shared privileged worker.
+The archived depcheck dependency was removed to address the GHSA-g3hv-75wg-m249 dependency chain. Its replacement uses bounded static parsing of source text; no project code/config execution or wildcard matching. It is a heuristic, not an exhaustive dependency graph. Verify the actual current installed-package audit before release.
 
 Secret scanning never includes matched source text in its own finding details. Paths, line numbers and pattern names may still be sensitive. Custom project-local regular expressions are no longer loaded; built-in patterns are heuristic, not exhaustive. Treat all reports as sensitive and review before sharing.
