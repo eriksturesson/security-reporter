@@ -300,21 +300,6 @@ export const reportToHtml = (report: ValidationReport): string => {
             border-top: 1px solid #e5e7eb;
         }
         
-        .progress-bar {
-            width: 100%;
-            height: 8px;
-            background: #e5e7eb;
-            border-radius: 9999px;
-            overflow: hidden;
-            margin: 1rem 0;
-        }
-        
-        .progress-fill {
-            height: 100%;
-            background: ${overallColor};
-            transition: width 0.3s ease;
-        }
-        
         .executive { padding: 1.25rem 2rem; border-top: 1px solid #e5e7eb; }
         .project-identity { font-size: 1.25rem; font-weight: 650; margin-top: 0.7rem; overflow-wrap: anywhere; }
         .identity-note { font-size: 0.8rem; opacity: 0.85; }
@@ -347,7 +332,18 @@ export const reportToHtml = (report: ValidationReport): string => {
             .summary-card-title { font-size: 0.65rem; }
             .summary-card-value { font-size: 1.3rem; }
             .executive, .checks-section, .overall-status { padding: 1rem; }
-            .action, .check-header, .summary-card { break-inside: avoid; }
+            .action, .check-card, .check-header, .summary-card { break-inside: avoid; }
+            .checks-section { padding-top: 0.75rem; }
+            .checks-group { margin-bottom: 1.2rem; }
+            .checks-group h3 { font-size: 1.15rem; margin-bottom: 0.6rem; }
+            .check-card { padding: 0.75rem; margin-bottom: 0.65rem; }
+            .check-header { margin-bottom: 0.4rem; }
+            .check-name { font-size: 1rem; }
+            .check-message { margin-bottom: 0.4rem; }
+            .check-details { padding: 0.5rem; margin-bottom: 0.4rem; }
+            .suggestions { margin-top: 0.5rem; }
+            .suggestions li { padding-top: 0.2rem; padding-bottom: 0.2rem; }
+            .overall-status h2 { margin-bottom: 0.2rem; }
             h2, h3 { break-after: avoid; }
             .check-details pre { overflow-wrap: anywhere; }
             body { font-size: 10pt; }
@@ -405,9 +401,7 @@ export const reportToHtml = (report: ValidationReport): string => {
 
         <div class="overall-status">
             <h2>Overall Status: ${escapeHtml(report.overallStatus.toUpperCase())}</h2>
-            <div class="progress-bar">
-                <div class="progress-fill" style="width: ${report.summary.total > 0 ? (report.summary.passed / report.summary.total) * 100 : 0}%"></div>
-            </div>
+            <p class="scope-note">Status reflects the selected checks, not a numerical security rating.</p>
         </div>
 
         ${executive}
