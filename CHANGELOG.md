@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### Security
 
+- Add evidence-based Docker runtime-user hardening advice for the default final stage, with explicit unknown state and runtime verification guidance. Never include raw default ARG values in reports.
+
 - Redact secret source lines before constructing any report; scan comments and `.env.*` variants. Use bounded built-in patterns rather than trusting a scanned project's regex configuration.
 
 - Require a complete, consistent npm audit v2 report before reporting zero vulnerabilities. Failed or malformed responses report unknown status; raw command output and error details are not exposed.
