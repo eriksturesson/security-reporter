@@ -21,6 +21,8 @@ All notable changes to this project will be documented in this file.
 
 ### Verification
 
+- Include declared package identity and check counts by area in reports; derive project type from the same bounded project-root manifest instead of the process working directory.
+
 - Add a professional management summary with prioritized, evidence-based actions, explicit scope and detailed results below. Improve print layout and verify actual report PDF generation in sandboxed Chrome.
 
 - Report secret-scan coverage and warn on unreadable, oversized or depth-limited inputs instead of presenting an incomplete scan as clean. Retain explicit policy-exclusion counts.
