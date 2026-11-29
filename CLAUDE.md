@@ -17,15 +17,20 @@ Four check groups, run in parallel by `runValidation()` in
   `exec`), hardcoded-secret scanning (`config/patterns.json`, ReDoS-safe
   length-bounded regexes), `.env`/`.gitignore` hygiene, license compliance,
   package "publish safety" (`files` allowlist, risky lifecycle scripts),
-  lockfile presence, and opt-in-only network checks (publish dry-run, SBOM
-  via `npm ls`, typosquatting lookup against the npm registry).
-- **`src/core/checks/quality.ts`** — unused deps (`depcheck`), outdated/
-  duplicate deps (`npm ls`/`npm outdated` via spawn), circular-import
-  detection (own import-graph walker in `src/core/utils/imports.ts`).
+  lockfile presence, and explicit CI `permissions: write-all` checks.
+  Optional checks include package dry-run (`npm pack --dry-run --ignore-scripts`),
+  SBOM and registry lookup. Unavailable or inconsistent npm audit results
+  are reported as unknown, not a pass.
+- **`src/core/checks/quality.ts`** — possible unused direct dependencies
+  (bounded static Babel parsing, not execution), outdated/duplicate deps
+  (`npm ls`/`npm outdated` via spawn), circular-import detection. Removal
+  candidates require human review; incomplete scans are reported.
 - **`src/core/checks/docker.ts`** — Dockerfile/`.dockerignore` presence,
-  secret-shaped `ENV`/`ARG` values, `.dockerignore` coverage.
-- **`src/core/checks/tests.ts`** — whether the *scanned* project's own test
-  script actually runs.
+  secret-shaped `ENV`/`ARG` values, `.dockerignore` coverage, final-stage
+  user and explicit broad Compose settings. These are static observations,
+  not verified deployment settings or internet reachability.
+- **`src/core/checks/tests.ts`** — static build/test configuration and test
+  file evidence only. Never executes the scanned project's build or test scripts.
 
 Also: **cross-repo scan history** (`src/core/history.ts`) — every run
 appends aggregate counts only (never file paths, contents, or secrets) to
@@ -41,11 +46,11 @@ detected project root), `DEBUG` (print stack traces on CLI error),
 - TypeScript, `strict: true`, compiled with plain `tsc` (no bundler) to
   CommonJS in `dist/`
 - CLI via `commander`; terminal color via `chalk`
-- `depcheck` for unused-dependency analysis; `puppeteer` to render the PDF
-  report from the HTML report
+- `@babel/parser` for static dependency analysis, `yaml` for bounded local
+  configuration checks, `puppeteer` for sandboxed PDF rendering
 - Tests: Vitest (config file is `Vitest.config.ts` — capital V)
 - No linter configured — `npm run lint` is a no-op placeholder
-- `engines.node >=16`; CI runs Node 18
+- `engines.node >=22.12.0`; CI tests Node 22, 24 and 26
 
 ## Layout
 
@@ -67,8 +72,8 @@ test/                       Vitest tests — security.test.ts, docker.test.ts, f
                              trivial leftover smoke tests, not real coverage
 dist/                       compiled output — committed to git (not gitignored) and what actually
                              ships to npm; never hand-edit, always regenerate via `npm run build`
-.github/workflows/ci.yml    npm ci --ignore-scripts, npm audit --audit-level=high, build, test, report
-.github/workflows/release.yml   on GitHub release: build, test, CycloneDX SBOM (Syft), npm publish
+.github/workflows/ci.yml    build, Vitest + node:test, sandboxed PDF smoke, pack/consumer audit
+.github/workflows/release.yml   authorized release: verified tarball, npm CycloneDX SBOM, checksums, publish
 ```
 
 ## Build / test / lint
@@ -77,11 +82,9 @@ From `package.json` `scripts` (verify there before trusting this if it's
 been a while):
 
 - `npm run build` — cleans `dist/`, then `tsc -p tsconfig.json`
-- `npm test` — runs `vitest`, **which defaults to watch mode outside CI**
-  (no `CI` env var is set in an interactive/agent shell) — it will hang
-  waiting for file changes instead of exiting. Use `npx vitest run` for a
-  single pass, or `npx vitest run test/<file>` for one file. This is what
-  CI and every past session in this repo actually invoke.
+- `npm test` — runs `vitest run` once, including outside CI. Use
+  `npm run test:watch` for intentional watch mode. The additional `.cjs`
+  Node regressions and PDF browser smoke are run separately by CI.
 - `npm run report` / `npm start` / `npm run security-reporter` — all run
   the built CLI (`node ./dist/cli.js`) against whatever directory you run
   them from
@@ -119,18 +122,21 @@ been a while):
   matching `describe("Fix #N: ...")` blocks, and `CHANGELOG.md` has more
   context. Don't casually remove these protections without understanding
   what they're guarding against.
-- Network access is opt-in and off by default everywhere (`checkRegistry`,
-  `generateSbom`, etc.) — nothing calls out to the network unless a config
-  flag explicitly enables it.
+- Optional registry checks are off by default, but underlying commands
+  such as `npm audit` and `npm outdated` can contact registries. Do not
+  promise an offline scan. Use isolated, least-privilege execution for
+  untrusted projects. Auto-discovered JavaScript config requires explicit
+  `--allow-js-config` for a trusted project; prefer JSON. That flag permits
+  code execution with process privileges, not sandboxed execution.
 
 ## Verifying a change works
 
-- `npm run build && npx vitest run` — build must produce no `tsc` errors,
-  then the full suite must pass. Don't rely on `npm test` alone (see watch
-  mode caveat above).
-- `npm pack --dry-run` — genuinely read-only, previews exactly what would
-  ship in the published tarball (respects `files` in package.json). Good
-  check after touching `package.json`, `dist/`, or `.gitignore`.
+- `npm run build && npm test` — TypeScript and Vitest must pass. Run the
+  additional `node --test` regressions and PDF smoke from the current CI
+  workflow; Vitest alone is not the complete gate.
+- `npm pack --dry-run --ignore-scripts` — inspect the package inventory
+  without publication or lifecycle scripts. For a release, verify the
+  actual packed tarball and clean consumer install.
 - To exercise the CLI against a real target: `npm run build && node
   dist/cli.js --format json --no-history`, run from some other project
   directory (or a scratch fixture dir) — `--no-history` keeps manual
@@ -140,8 +146,9 @@ been a while):
   rebuild actually picked up your changes — the version is read live from
   `package.json` at runtime, not hardcoded.
 - CI (`.github/workflows/ci.yml`) is the ground truth for "passing":
-  `npm ci --ignore-scripts`, `npm audit --audit-level=high`,
-  `npm run build`, `npm test`, `npm run report`.
+  `npm ci --ignore-scripts --no-audit`, high-severity audit gate, build,
+  Vitest, Node regressions, sandboxed PDF smoke, package inventory,
+  CycloneDX SBOM via `npm sbom`, clean consumer install and production audit.
 
 ## Publishing — published npm package, treat as high-risk
 
@@ -154,6 +161,9 @@ step on GitHub release), so this isn't a hypothetical.
 
 **Never run `npm publish`, bump `npm version`, or push/create a
 `release`-triggering GitHub release without Erik's explicit go-ahead in
-that conversation.** `npm pack --dry-run` is safe and read-only — it does
-not publish anything — and is fine to run freely to sanity-check package
-contents.
+that conversation.** Use `npm pack --dry-run --ignore-scripts` for a
+non-publishing package inventory check. Never move a release tag, rebuild
+an already verified version to recover a failed publication, or substitute
+an unverified tarball. The existing master-only `Release` recovery inputs
+(`recovery_tag`, `recovery_run_id`) verify the original artifact and
+published checksums/SBOM; use that path only with the required authorization.
