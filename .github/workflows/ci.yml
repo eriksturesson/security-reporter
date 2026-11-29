@@ -55,6 +55,14 @@ jobs:
           path: ${{ runner.temp }}/sr-preview/
           if-no-files-found: error
           retention-days: 3
+      - name: Check public registry version (read only)
+        if: matrix.node == 24 && github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm view security-reporter version --registry=https://registry.npmjs.org --json > "$RUNNER_TEMP/current.json"
+          npm view security-reporter versions --registry=https://registry.npmjs.org --json > "$RUNNER_TEMP/versions.json"
+          node -e 'const a=require("node:assert/strict"); const d=process.env.RUNNER_TEMP; const current=require(d+"/current.json"); const versions=require(d+"/versions.json"); a.ok(typeof current==="string" && Array.isArray(versions)); const candidate=require("./package.json").version; console.log("Current public version:",current); console.log("Candidate already published:",versions.includes(candidate))'
       - name: Verify packed CLI without publication
         shell: bash
         run: |
