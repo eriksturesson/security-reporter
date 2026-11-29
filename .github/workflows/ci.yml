@@ -38,6 +38,23 @@ jobs:
           set -euo pipefail
           export PUPPETEER_EXECUTABLE_PATH="$(command -v google-chrome)"
           node --test test/pdf-browser-smoke.cjs
+      - name: Generate synthetic report preview
+        if: matrix.node == 24 && github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PUPPETEER_EXECUTABLE_PATH="$(command -v google-chrome)"
+          node tools/generate-report-preview.cjs "$RUNNER_TEMP/sr-preview"
+          if command -v pdftoppm >/dev/null; then
+            pdftoppm -r 120 -png "$RUNNER_TEMP/sr-preview/example-report.pdf" "$RUNNER_TEMP/sr-preview/page"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: matrix.node == 24 && github.event_name == 'pull_request'
+        with:
+          name: synthetic-report-preview
+          path: ${{ runner.temp }}/sr-preview/
+          if-no-files-found: error
+          retention-days: 3
       - name: Verify packed CLI without publication
         shell: bash
         run: |
