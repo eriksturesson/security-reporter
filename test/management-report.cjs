@@ -38,3 +38,10 @@ test("empty and skipped reports never imply assessment; untrusted text stays esc
   assert.match(html,/&lt;script&gt;fix&lt;\/script&gt;/);
   assert.match(html,/Review recommended/);
 });
+
+test("print layout keeps findings together and avoids numerical security scores",()=>{
+  const html=reportToHtml(make([check("Issue","fail","critical"),check("OK","pass","info")]));
+  assert.match(html,/not a numerical security rating/);
+  assert.doesNotMatch(html,/progress-fill|progress-bar/);
+  assert.match(html,/\.action, \.check-card, \.check-header, \.summary-card \{ break-inside: avoid; \}/);
+});
