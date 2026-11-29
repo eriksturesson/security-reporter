@@ -13,7 +13,7 @@ export const runTestChecks = async (config: TestConfig): Promise<CheckResult[]> 
     ? scripts as Record<string, unknown> : {};
   const hasScript = (key: string) => typeof entries[key] === "string" && (entries[key] as string).trim().length > 0;
   const build: CheckResult = {
-    name: "build configuration",
+    name: "build",
     status: !manifest || !hasScript("build") ? "warn" : "pass",
     severity: !manifest || !hasScript("build") ? "warning" : "info",
     message: !manifest ? "Could not read package manifest" : hasScript("build") ? "Build script configured; not executed" : "No build script declared; review if compilation is required",
