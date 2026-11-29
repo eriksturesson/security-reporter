@@ -21,6 +21,8 @@ All notable changes to this project will be documented in this file.
 
 ### Verification
 
+- Verify the selected project's test/build configuration without executing scripts or implying successful tests. Disable lifecycle scripts in optional package dry-runs and audit a clean installed tarball consumer in CI and the release gate.
+
 - Include declared package identity and check counts by area in reports; derive project type from the same bounded project-root manifest instead of the process working directory.
 
 - Add a professional management summary with prioritized, evidence-based actions, explicit scope and detailed results below. Improve print layout and verify actual report PDF generation in sandboxed Chrome.
