@@ -2,7 +2,7 @@ import { SecurityConfig, CheckResult, ProjectType } from "../../interfaces/Types
 import * as fs from "fs";
 import * as path from "path";
 import { getProjectRoot } from "../utils/project-root";
-import { walkProjectFiles, countProjectFiles, SOURCE_FILE_EXTENSIONS } from "../utils/fs-scanner";
+import { walkProjectFiles } from "../utils/fs-scanner";
 import { spawnCommand, sanitizeNpmOutput, safeParseJSON } from "../utils/process";
 
 /**
@@ -323,131 +323,67 @@ export const checkSecrets = async (config: SecurityConfig): Promise<CheckResult>
     { name: "Password in code", pattern: /password[ \t]{0,32}[:=][ \t]{0,32}['"][^'"\r\n]{8,256}['"]/i },
   ];
 
-  const foundSecrets: Array<{ file: string; type: string; line: number; snippet: string; isDefinition: boolean }> = [];
   const projectRoot = getProjectRoot();
-
   if (!fs.existsSync(projectRoot)) {
-    return {
-      name: "secrets scan",
-      status: "skip",
-      severity: "info",
-      message: "Project root could not be resolved",
-    };
+    return { name: "secrets scan", status: "skip", severity: "info", message: "Project root could not be resolved" };
   }
 
+  // Store only the first ten findings, but count every pattern/line match.
+  const matches: Array<{ file: string; type: string; line: number; snippet: string; isDefinition: boolean }> = [];
+  let totalMatches = 0;
+  let filesScanned = 0;
+  let unreadableFiles = 0;
   try {
-    // Scan the whole project (not just a `src/` folder — many real-world
-    // projects use app/, lib/, a flat root, or monorepo packages/*).
-    // Path traversal, symlink-following and depth protections live in
-    // walkProjectFiles itself.
     walkProjectFiles(projectRoot, {
       extensions: SECRET_FILE_EXTENSIONS,
-      onFile: (filePath) => scanFile(filePath, patterns, foundSecrets),
+      onFile: (filePath) => {
+        try {
+          const lines = fs.readFileSync(filePath, "utf-8").split(/\r?\n/);
+          filesScanned++;
+          const relativeFile = path.relative(projectRoot, filePath).replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, "?");
+          for (const { name, pattern } of patterns) {
+            lines.forEach((line, index) => {
+              if (!pattern.test(line)) return;
+              totalMatches++;
+              if (matches.length < 10) {
+                matches.push({ file: relativeFile, type: name, line: index + 1, snippet: "[redacted]", isDefinition: false });
+              }
+            });
+          }
+        } catch {
+          unreadableFiles++;
+        }
+      },
     });
 
-    if (foundSecrets.length > 0) {
-      const defs = foundSecrets.filter((s) => s.isDefinition);
-      const reals = foundSecrets.filter((s) => !s.isDefinition);
-
-      if (reals.length > 0) {
-        return {
-          name: "secrets scan",
-          status: "fail",
-          severity: "critical",
-          message: `Found potential secrets in ${reals.length} locations (plus ${defs.length} possible pattern definitions)`,
-          details: {
-            matches: reals.slice(0, 10), // Limit output
-            possibleDefinitions: defs.slice(0, 5),
-            totalMatches: reals.length,
-            totalDefinitions: defs.length,
-          },
-          suggestions: ["Remove hardcoded secrets", "Use environment variables", "Add files to .gitignore"],
-        };
-      }
-
-      // Only pattern definitions found
+    const coverage = { filesScanned, unreadableFiles, patternsChecked: patterns.length };
+    if (totalMatches > 0) {
       return {
         name: "secrets scan",
-        status: "warn",
-        severity: "warning",
-        message: `Only pattern/regex definitions found (${defs.length} matches) — possible false positives`,
-        details: {
-          possibleDefinitions: defs.slice(0, 5),
-          total: defs.length,
-        },
-        suggestions: [
-          "Move pattern/regex definitions to a separate config file (e.g. config/patterns.json)",
-          "Or annotate pattern definition lines with a comment like // security-reporter:ignore",
-        ],
+        status: "fail",
+        severity: "critical",
+        message: "Found " + totalMatches + " potential secret pattern matches; review locally",
+        details: { matches, totalMatches, ...coverage },
+        suggestions: ["Review reported file and line locally; rotate any exposed real credentials", "Use environment variables or a secret store"],
       };
     }
-
-    return {
-      name: "secrets scan",
-      status: "pass",
-      severity: "info",
-      message: "No matching secret patterns found in scanned files",
-      details: {
-        filesScanned: countProjectFiles(projectRoot, SECRET_FILE_EXTENSIONS),
-        patternsChecked: patterns.length,
-      },
-    };
-  } catch (error: any) {
-    return {
-      name: "secrets scan",
-      status: "fail",
-      severity: "error",
-      message: "Could not scan for secrets",
-          };
-  }
-};
-
-/**
- * Helper: Scan individual file for secrets with size limit
- * FIX #15: Prevent memory issues by limiting file size
- */
-const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
-const SECRET_FILE_EXTENSIONS = /(?:\.(?:ts|tsx|js|jsx|mjs|cjs|json|ya?ml|env|sh|pem|key|ini|toml|conf|properties|txt)$|^\.env(?:\.[^/]+)?$)/i;
-
-const scanFile = (
-  filePath: string,
-  patterns: Array<{ name: string; pattern: RegExp }>,
-  foundSecrets: Array<{ file: string; type: string; line: number; snippet: string; isDefinition: boolean }>,
-) => {
-  try {
-    const stats = fs.statSync(filePath);
-
-    // FIX: Skip files that are too large
-    if (stats.size > MAX_FILE_SIZE) {
-      console.warn(`[Security] Skipping large file: ${filePath} (${stats.size} bytes)`);
-      return;
+    if (unreadableFiles > 0 || filesScanned === 0) {
+      return {
+        name: "secrets scan", status: "warn", severity: "warning",
+        message: "Secret scanning incomplete; no conclusion about unscanned files",
+        details: coverage,
+      };
     }
-
-    const content = fs.readFileSync(filePath, "utf-8");
-    const lines = content.split(/\r?\n/);
-
-    patterns.forEach(({ name, pattern }) => {
-      lines.forEach((line, index) => {
-        // Reset regex lastIndex to prevent issues with global flag
-        pattern.lastIndex = 0;
-
-        if (pattern.test(line)) {
-          // Never copy the source line or matched secret into the report.
-          // Comments, example files and TODOs can contain real credentials.
-          foundSecrets.push({
-            file: path.relative(getProjectRoot(), filePath).replace(/[^\x20-\x7e]/g, "?"),
-            type: name,
-            line: index + 1,
-            snippet: "[redacted]",
-            isDefinition: false,
-          });
-        }
-      });
-    });
-  } catch (err) {
-    // Skip files that can't be read
+    return {
+      name: "secrets scan", status: "pass", severity: "info",
+      message: "No matching secret patterns found in scanned files", details: coverage,
+    };
+  } catch {
+    return { name: "secrets scan", status: "fail", severity: "error", message: "Could not scan for secrets" };
   }
 };
+
+const SECRET_FILE_EXTENSIONS = /(?:\.(?:ts|tsx|js|jsx|mjs|cjs|json|ya?ml|env|sh|pem|key|ini|toml|conf|properties|txt)$|^\.env(?:\.[^/]+)?$)/i;
 
 /**
  * Check .env file configuration
