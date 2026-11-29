@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### Security
 
+- Replace archived depcheck with bounded static dependency-reference analysis using the existing Babel parser. Report conservative review candidates, not verified unused packages; do not claim complete workspace or dynamic-loading coverage. Removes the depcheck/minimatch dependency path.
+
 - Add static, bounded YAML checks for explicitly broad GitHub Actions permissions and Compose privileged, host namespace or wildcard host-port settings, with evidence and verification guidance.
 
 - Add evidence-based Docker runtime-user hardening advice for the default final stage, with explicit unknown state and runtime verification guidance. Never include raw default ARG values in reports.
