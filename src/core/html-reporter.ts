@@ -31,7 +31,7 @@ export const reportToHtml = (report: ValidationReport): string => {
   const skippedChecks = report.checks.filter((c) => c.status === "skip");
 
   const overallColor =
-    report.overallStatus === "pass" ? "#10b981" : report.overallStatus === "warn" ? "#f59e0b" : "#ef4444";
+    report.overallStatus === "pass" ? "#10b981" : report.overallStatus === "warn" ? "#f59e0b" : report.overallStatus === "skip" ? "#9ca3af" : "#ef4444";
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -335,9 +335,13 @@ export const reportToHtml = (report: ValidationReport): string => {
         </div>
 
         <div class="overall-status">
+            <div class="summary-card skipped">
+                <div class="summary-card-title">Skipped</div>
+                <div class="summary-card-value">${report.summary.skipped}</div>
+            </div>
             <h2>Overall Status: ${escapeHtml(report.overallStatus.toUpperCase())}</h2>
             <div class="progress-bar">
-                <div class="progress-fill" style="width: ${(report.summary.passed / report.summary.total) * 100}%"></div>
+                <div class="progress-fill" style="width: ${report.summary.total > 0 ? (report.summary.passed / report.summary.total) * 100 : 0}%"></div>
             </div>
         </div>
 
