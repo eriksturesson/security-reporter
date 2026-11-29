@@ -173,7 +173,7 @@ jobs:
           cd release-out
           version="${RECOVERY_TAG#v}"
           tarball="security-reporter-$version.tgz"
-          test "$(find . -maxdepth 1 -type f -printf '%f\n' | sort | paste -sd,)" = "SHA256SUMS,sbom.json,$tarball"
+          test "$(find . -maxdepth 1 -type f -printf '%f\n' | LC_ALL=C sort | paste -sd,)" = "SHA256SUMS,sbom.json,$tarball"
           test "$(wc -l < SHA256SUMS)" -eq 2
           grep -Eq "^[a-f0-9]{64}  sbom\\.json$" SHA256SUMS
           awk -v expected="$tarball" '$2 == expected && length($1) == 64 && $1 ~ /^[a-f0-9]+$/ { found++ } END { exit(found != 1) }' SHA256SUMS
