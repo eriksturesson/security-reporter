@@ -49,10 +49,12 @@ export const reportToHtml = (report: ValidationReport): string => {
   const actionCards = actions.slice(0, 5).map((check, index) => `
       <article class="action">
         <div class="action-heading"><span class="action-number">${index + 1}</span>
-        <div><strong>${escapeHtml(check.name)}</strong><p class="action-priority">${check.status === "fail" ? "Investigate first" : "Review"} · ${escapeHtml(check.severity)}</p></div></div>
+        <div><strong>${escapeHtml(check.name)}</strong><p class="action-priority">${check.status === "fail" ? "Investigate first" : "Review"} · ${escapeHtml(check.severity)}${check.category === "hardening" ? " · Hardening recommendation" : ""}</p></div></div>
         <p><strong>Finding:</strong> ${escapeHtml(check.message)}</p>
+        ${check.impact ? `<p><strong>Why it matters:</strong> ${escapeHtml(check.impact)}</p>` : ""}
         <p><strong>Next step:</strong> ${escapeHtml(check.suggestions?.[0] || "Review the detailed result with the system owner before deciding on a change.")}</p>
-        <p class="verification"><strong>Verify:</strong> Confirm the change in the affected environment and repeat the relevant check.</p>
+        <p class="verification"><strong>Verify:</strong> ${escapeHtml(check.verification || "Confirm the change in the affected environment and repeat the relevant check.")}</p>
+        ${check.evidence ? `<p class="scope-note"><strong>Evidence:</strong> ${escapeHtml(check.evidence)}</p>` : ""}
       </article>`).join("");
   const executive = `
     <section class="executive" aria-labelledby="management-heading">
@@ -497,8 +499,12 @@ const renderCheckCard = (check: CheckResult, type: string): string => {
         <span class="badge ${escapeHtml(check.severity)}">${escapeHtml(check.severity)}</span>
       </div>
       <div class="check-message">${escapeHtml(check.message)}</div>
+      ${check.category === "hardening" ? `<p class="scope-note">Hardening · static configuration</p>` : ""}
+      ${check.evidence ? `<p><strong>Evidence:</strong> ${escapeHtml(check.evidence)}</p>` : ""}
+      ${check.impact ? `<p><strong>Why it matters:</strong> ${escapeHtml(check.impact)}</p>` : ""}
       ${detailsHtml}
       ${suggestionsHtml}
+      ${check.verification ? `<p class="verification"><strong>Verify:</strong> ${escapeHtml(check.verification)}</p>` : ""}
     </div>
   `;
 };
