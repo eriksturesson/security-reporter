@@ -15,7 +15,7 @@ function verifyInventory(pack, manifest) {
     assert.ok(typeof name === "string" && name.length <= 240 && !paths.has(name), "Invalid or duplicate package path");
     assert.ok(!name.split("/").some(part=>part===".."||part==="."||part===""), "Unsafe package path");
     assert.ok(allowedRoot.has(name) || /^dist\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+(?:\.d\.ts|\.js)$/.test(name), "File outside package allowlist");
-    assert.ok(!/(?:^|\/)(?:test|tests|fixtures|reports|__tests__|__fixtures__)(?:\/|\.|$)/i.test(name), "Unexpected fixture or report");
+    assert.ok(name === "dist/core/checks/tests.js" || name === "dist/core/checks/tests.d.ts" || !/(?:^|\/)(?:test|tests|fixtures|reports|__tests__|__fixtures__)(?:\/|\.|$)/i.test(name), "Unexpected fixture or report");
     paths.add(name);
   }
   for (const name of ["package.json","README.md","CHANGELOG.md","SECURITY.md",manifest.main,manifest.types,...Object.values(manifest.bin)]) {
