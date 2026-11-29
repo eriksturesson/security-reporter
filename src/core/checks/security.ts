@@ -200,206 +200,93 @@ const checkNpmScripts = async (): Promise<CheckResult> => {
  * FIX #1: Run npm audit with spawn instead of exec for security
  * FIXED: Command injection vulnerability
  */
-const checkNpmAudit = async (config: SecurityConfig): Promise<CheckResult> => {
+const auditUnavailable = (): CheckResult => ({
+  name: "npm audit",
+  status: "warn",
+  severity: "warning",
+  message: "npm audit could not be verified; vulnerability status is unknown",
+  suggestions: ["Check npm availability, lockfile and registry connectivity, then rerun npm audit"],
+});
+
+const missingAuditLock = (): CheckResult => ({
+  name: "npm audit",
+  status: "skip",
+  severity: "info",
+  message: "No package-lock.json found; vulnerabilities were not assessed",
+  suggestions: ["Create a lockfile in a trusted environment and rerun npm audit"],
+});
+
+const auditSeverities = ["info", "low", "moderate", "high", "critical"] as const;
+const isRecord = (value: unknown): value is Record<string, any> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** Interpret only a complete npm audit v2 report, never raw command errors. */
+export const interpretNpmAudit = (stdout: string, exitCode: number): CheckResult => {
+  if (exitCode !== 0 && exitCode !== 1) return auditUnavailable();
+  const json = sanitizeNpmOutput(stdout);
+  if (!json) return auditUnavailable();
+  try {
+    const audit: unknown = JSON.parse(json);
+    if (!isRecord(audit)) return auditUnavailable();
+    if (audit.error) {
+      return isRecord(audit.error) && audit.error.code === "ENOLOCK" ? missingAuditLock() : auditUnavailable();
+    }
+    if (audit.auditReportVersion !== 2 || !isRecord(audit.metadata) ||
+        !isRecord(audit.metadata.vulnerabilities) || !isRecord(audit.vulnerabilities)) return auditUnavailable();
+
+    const counts = audit.metadata.vulnerabilities;
+    if (!auditSeverities.every(level => Number.isSafeInteger(counts[level]) && counts[level] >= 0)) return auditUnavailable();
+    const total = auditSeverities.reduce((sum, level) => sum + counts[level], 0);
+    if (!Number.isSafeInteger(total) || counts.total !== total) return auditUnavailable();
+
+    const packages = Object.entries(audit.vulnerabilities);
+    const observed = { info: 0, low: 0, moderate: 0, high: 0, critical: 0 };
+    for (const [, entry] of packages) {
+      if (!isRecord(entry) || !auditSeverities.includes(entry.severity)) return auditUnavailable();
+      observed[entry.severity as keyof typeof observed]++;
+    }
+    if (packages.length !== total || !auditSeverities.every(level => observed[level] === counts[level])) return auditUnavailable();
+
+    if (total === 0) {
+      // A failing subprocess is never proof that there are no vulnerabilities.
+      return exitCode === 0 ? {
+        name: "npm audit", status: "pass", severity: "info", message: "No vulnerabilities found",
+      } : auditUnavailable();
+    }
+
+    const hasHighOrCritical = counts.high > 0 || counts.critical > 0;
+    // Keep actionable names and severities, not arbitrary registry error text or URLs.
+    const affected = packages.slice(0, 10).map(([name, entry]) => {
+      const safeName = name.length <= 214 && /^(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+$/i.test(name) ? name : "[package name omitted]";
+      return safeName + " (" + entry.severity + ")";
+    });
+    return {
+      name: "npm audit",
+      status: hasHighOrCritical ? "fail" : "warn",
+      severity: hasHighOrCritical ? "critical" : "warning",
+      message: "Found " + total + " vulnerabilities: " + auditSeverities.filter(level => counts[level] > 0).map(level => counts[level] + " " + level).join(", "),
+      details: { vulnerabilities: { ...observed, total }, affected, total: packages.length },
+      suggestions: [
+        "Review npm audit in a trusted environment and apply compatible fixes",
+        ...(packages.length > 10 ? ["Showing 10 of " + packages.length + " affected packages"] : []),
+        ...(hasHighOrCritical ? ["High/critical vulnerabilities require immediate attention"] : []),
+      ],
+    };
+  } catch {
+    return auditUnavailable();
+  }
+};
+
+const checkNpmAudit = async (_config: SecurityConfig): Promise<CheckResult> => {
   try {
     const result = await spawnCommand("npm", ["audit", "--json"], {
       timeout: 30000,
       maxBuffer: 10 * 1024 * 1024,
     });
-
-    // FIX: Sanitize stdout before parsing
-    const cleanJson = sanitizeNpmOutput(result.stdout);
-
-    if (!cleanJson) {
-      console.log("\n[DEBUG] npm audit returned no valid JSON");
-      console.log("[DEBUG] Raw output:", result.stdout.substring(0, 300));
-
-      return {
-        name: "npm audit",
-        status: "skip",
-        severity: "info",
-        message: "npm audit could not run (no package-lock.json?)",
-        suggestions: ["Run 'npm install' to create package-lock.json"],
-      };
-    }
-
-    const audit = JSON.parse(cleanJson);
-
-    // Check if it's an error response
-    if (audit.error) {
-      if (audit.error.code === "ENOLOCK") {
-        return {
-          name: "npm audit",
-          status: "skip",
-          severity: "info",
-          message: "No package-lock.json found",
-          suggestions: ["Run 'npm install' to create package-lock.json"],
-        };
-      }
-
-      return {
-        name: "npm audit",
-        status: "warn",
-        severity: "warning",
-        message: `npm audit error: ${audit.error.summary || audit.error.code}`,
-        suggestions: ["Run 'npm audit' manually to see details"],
-      };
-    }
-
-    const vulnerabilities = audit.metadata?.vulnerabilities || {};
-    const total =
-      (vulnerabilities.info || 0) +
-      (vulnerabilities.low || 0) +
-      (vulnerabilities.moderate || 0) +
-      (vulnerabilities.high || 0) +
-      (vulnerabilities.critical || 0);
-
-    if (total === 0) {
-      return {
-        name: "npm audit",
-        status: "pass",
-        severity: "info",
-        message: "No vulnerabilities found",
-      };
-    }
-
-    const hasHighOrCritical = vulnerabilities.high > 0 || vulnerabilities.critical > 0;
-
-    // Build detailed vulnerability list
-    const vulnDetails: string[] = [];
-    if (vulnerabilities.critical > 0) {
-      vulnDetails.push(`🔴 ${vulnerabilities.critical} critical`);
-    }
-    if (vulnerabilities.high > 0) {
-      vulnDetails.push(`🟠 ${vulnerabilities.high} high`);
-    }
-    if (vulnerabilities.moderate > 0) {
-      vulnDetails.push(`🟡 ${vulnerabilities.moderate} moderate`);
-    }
-    if (vulnerabilities.low > 0) {
-      vulnDetails.push(`🔵 ${vulnerabilities.low} low`);
-    }
-    if (vulnerabilities.info > 0) {
-      vulnDetails.push(`ℹ️  ${vulnerabilities.info} info`);
-    }
-
-    // Extract affected packages if available
-    const affectedPackages: string[] = [];
-    if (audit.vulnerabilities) {
-      Object.entries(audit.vulnerabilities).forEach(([pkg, data]: [string, any]) => {
-        if (data.via && Array.isArray(data.via)) {
-          data.via.forEach((via: any) => {
-            if (via.title) {
-              affectedPackages.push(`  • ${pkg}: ${via.title} (${via.severity || "unknown"})`);
-            }
-          });
-        } else if (data.severity) {
-          affectedPackages.push(`  • ${pkg} (${data.severity})`);
-        }
-      });
-    }
-
-    return {
-      name: "npm audit",
-      status: hasHighOrCritical ? "fail" : "warn",
-      severity: hasHighOrCritical ? "critical" : "warning",
-      message: `Found ${total} vulnerabilities: ${vulnDetails.join(", ")}`,
-      details:
-        affectedPackages.length > 0
-          ? {
-              vulnerabilities,
-              affected: affectedPackages.slice(0, 10), // Show max 10
-              total: affectedPackages.length,
-            }
-          : vulnerabilities,
-      suggestions: [
-        "Run 'npm audit fix' to automatically fix vulnerabilities",
-        affectedPackages.length > 10 ? `Showing 10 of ${affectedPackages.length} affected packages` : undefined,
-        hasHighOrCritical ? "⚠️  CRITICAL/HIGH vulnerabilities require immediate attention!" : undefined,
-      ].filter(Boolean) as string[],
-    };
-  } catch (error: any) {
-    // Handle spawn errors (e.g., command not found)
-    if (error.code === "ENOENT" || error.message?.includes("ENOENT")) {
-      return {
-        name: "npm audit",
-        status: "skip",
-        severity: "info",
-        message: "npm command not found",
-        suggestions: [
-          "Ensure npm is installed: npm --version",
-          "On Windows, you may need to restart your terminal",
-          "Run 'npm audit' manually if needed",
-        ],
-      };
-    }
-
-    // npm audit exits with code 1 if vulnerabilities found
-    if (error.stdout) {
-      try {
-        const cleanJson = sanitizeNpmOutput(error.stdout);
-        if (cleanJson) {
-          const audit = JSON.parse(cleanJson);
-
-          // Check for error response
-          if (audit.error?.code === "ENOLOCK") {
-            return {
-              name: "npm audit",
-              status: "skip",
-              severity: "info",
-              message: "No package-lock.json found",
-              suggestions: ["Run 'npm install' to create package-lock.json"],
-            };
-          }
-
-          const vulnerabilities = audit.metadata?.vulnerabilities || {};
-          const total = Object.values(vulnerabilities).reduce((sum: number, val) => sum + (val as number), 0);
-
-          const hasHighOrCritical = vulnerabilities.high > 0 || vulnerabilities.critical > 0;
-
-          // Build detailed vulnerability list
-          const vulnDetails: string[] = [];
-          if (vulnerabilities.critical > 0) {
-            vulnDetails.push(`🔴 ${vulnerabilities.critical} critical`);
-          }
-          if (vulnerabilities.high > 0) {
-            vulnDetails.push(`🟠 ${vulnerabilities.high} high`);
-          }
-          if (vulnerabilities.moderate > 0) {
-            vulnDetails.push(`🟡 ${vulnerabilities.moderate} moderate`);
-          }
-          if (vulnerabilities.low > 0) {
-            vulnDetails.push(`🔵 ${vulnerabilities.low} low`);
-          }
-          if (vulnerabilities.info > 0) {
-            vulnDetails.push(`ℹ️  ${vulnerabilities.info} info`);
-          }
-
-          return {
-            name: "npm audit",
-            status: hasHighOrCritical ? "fail" : "warn",
-            severity: hasHighOrCritical ? "critical" : "warning",
-            message: `Found ${total} vulnerabilities: ${vulnDetails.join(", ")}`,
-            details: vulnerabilities,
-            suggestions: [
-              "Run 'npm audit fix' to automatically fix vulnerabilities",
-              hasHighOrCritical ? "⚠️  CRITICAL/HIGH vulnerabilities require immediate attention!" : undefined,
-            ].filter(Boolean) as string[],
-          };
-        }
-      } catch {
-        // Could not parse even after sanitization
-      }
-    }
-
-    return {
-      name: "npm audit",
-      status: "warn",
-      severity: "warning",
-      message: "Could not run npm audit",
-      details: error.message,
-      suggestions: ["Try running 'npm audit' manually", "Ensure npm is installed and up to date"],
-    };
+    return interpretNpmAudit(result.stdout, result.code);
+  } catch {
+    // Do not expose stdout/stderr, registry errors, paths or credentials.
+    return auditUnavailable();
   }
 };
 
