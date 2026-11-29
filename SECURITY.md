@@ -28,17 +28,17 @@ Operational notes
 
 Recommended CI release process (high level):
 
-- Publish only from CI (repository-level `NPM_TOKEN` secret), not from personal accounts.
+- Publish from the authorized GitHub-hosted Release workflow using npm Trusted Publishing (OIDC); no stored publish token.
 - Commit and keep `package-lock.json` in the repo; run `npm ci --ignore-scripts` in CI.
 - Generate a CycloneDX SBOM per release and attach it to the GitHub release.
 - Optionally sign SBOMs/artifacts (Sigstore/cosign or GPG) to provide provenance.
 
 Example notes for maintainers
 
-- Create a repository secret `NPM_TOKEN` (scoped to publish access). The existing release workflow publishes only a verified tarball:
+- Configure npm Trusted Publisher for `eriksturesson/security-reporter`, workflow filename `release.yml`, with `npm publish` allowed. The release workflow grants `id-token: write` only to publication jobs and publishes only a verified tarball:
 
   ```bash
-  # Actual release workflow uses setup-node registry configuration and a scoped token.
+  # The release workflow uses a short-lived GitHub OIDC identity.
   npm publish release-out/*.tgz --ignore-scripts --registry https://registry.npmjs.org
   ```
 
@@ -69,7 +69,7 @@ Notes about signing
 
 Security policy reminders
 
-- Rotate and limit tokens: use short‑lived or minimally scoped tokens where possible. Audit token usage.
+- After verifying trusted publishing, revoke the old npm publishing token and remove the unused GitHub secret. Do not disable maintainer 2FA.
 - Require 2FA for all maintainers on npm and GitHub org accounts.
 - Document the verification steps in this file so consumers and internal teams can opt into verification.
 
@@ -80,5 +80,7 @@ Executable auto-discovered JavaScript config is denied by default. `--allow-js-c
 The archived depcheck dependency was removed to address the GHSA-g3hv-75wg-m249 dependency chain. Its replacement uses bounded static parsing of source text; no project code/config execution or wildcard matching. It is a heuristic, not an exhaustive dependency graph. Verify the actual current installed-package audit before release.
 
 Secret scanning never includes matched source text in its own finding details. Paths, line numbers and pattern names may still be sensitive. Custom project-local regular expressions are no longer loaded; built-in patterns are heuristic, not exhaustive. Treat all reports as sensitive and review before sharing.
+
+Recovery uses the original release archive and published checksums/SBOM, not a new build. Recovery disables automatic provenance rather than attribute an older artifact to the current recovery commit; it compares the public registry archive byte-for-byte and tests both CLI commands after publishing.
 
 Release inventory is allowlisted and checked before publishing. SHA256SUMS is attached alongside the release SBOM. The checksum is an integrity check, not an independently signed attestation. Do not create a release/tag until the maintainer has verified the intended commit and npm publishing authorization.
