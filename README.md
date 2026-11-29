@@ -77,3 +77,5 @@ Automatic configuration uses JSON. An auto-discovered `security-reporter.config.
 ### Choose scan scope
 
 Use `--no-security`, `--no-quality`, `--no-docker`, or `--no-tests` to skip an entire category, including its subprocesses. In JSON config or the library API, set `enabled: false` inside the relevant `security`, `quality`, `docker` or `tests` object. CLI opt-outs take precedence. Skipped groups are explicitly reported; a fully skipped run is not a passed scan. `--strict` returns nonzero for warnings or an entirely skipped scan. Other skipped checks (for example absent Dockerfile) do not alone fail a partial scan.
+
+The npm audit check reports **unknown / warning** if npm cannot run or returns malformed or inconsistent results. Missing npm lockfiles are explicitly skipped; only a successful, complete audit with zero findings can pass. Registry error text and raw subprocess output are not included in reports.
