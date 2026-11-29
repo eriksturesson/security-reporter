@@ -375,7 +375,7 @@ const getOverallStatusDisplay = (status: CheckStatus): { text: string; color: st
     case "warn":
       return { text: "⚠️  OVERALL STATUS: WARNING - Review Recommended", color: "yellow" };
     case "pass":
-      return { text: "✅ OVERALL STATUS: PASSED - All Good!", color: "green" };
+      return { text: "✅ OVERALL STATUS: PASSED - Completed checks only", color: "green" };
     default:
       return { text: "⏭️  OVERALL STATUS: SKIPPED", color: "gray" };
   }
