@@ -28,10 +28,12 @@ jobs:
           cache: npm
       - run: npm install --global npm@11
       - run: npm --version
+      - name: Temporary lockfile generation (remove before merge)
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - run: npm ci --ignore-scripts --no-audit
       - run: npm run build
       - run: npm test
-      - run: node --test test/pdf-resource-policy.cjs test/config-trust.cjs test/scan-scope.cjs test/npm-audit-integrity.cjs test/secret-report-privacy.cjs test/scan-coverage.cjs test/management-report.cjs test/docker-hardening.cjs test/declarative-hardening.cjs test/report-identity.cjs test/release-preflight.cjs
+      - run: node --test test/pdf-resource-policy.cjs test/config-trust.cjs test/scan-scope.cjs test/npm-audit-integrity.cjs test/secret-report-privacy.cjs test/scan-coverage.cjs test/management-report.cjs test/docker-hardening.cjs test/declarative-hardening.cjs test/report-identity.cjs test/release-preflight.cjs test/unused-dependencies.cjs
       - name: Render a synthetic PDF with sandboxed Chrome
         shell: bash
         run: |
@@ -90,5 +92,22 @@ jobs:
           cache: npm
       - run: npm install --global npm@11
       - run: npm --version
+      - name: Temporary lockfile generation (remove before merge)
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - run: npm ci --ignore-scripts --no-audit
       - run: npm audit --audit-level=high
+  lockfile-bootstrap:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --global npm@11
+      - run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Emit generated public lockfile for review
+        run: node -e 'for(const line of require("fs").readFileSync("package-lock.json","utf8").trimEnd().split("\n")) console.log("LOCKFILE_JSON:"+line)'
