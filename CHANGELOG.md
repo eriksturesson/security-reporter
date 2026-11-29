@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### Security
 
+- Add static, bounded YAML checks for explicitly broad GitHub Actions permissions and Compose privileged, host namespace or wildcard host-port settings, with evidence and verification guidance.
+
 - Add evidence-based Docker runtime-user hardening advice for the default final stage, with explicit unknown state and runtime verification guidance. Never include raw default ARG values in reports.
 
 - Redact secret source lines before constructing any report; scan comments and `.env.*` variants. Use bounded built-in patterns rather than trusting a scanned project's regex configuration.

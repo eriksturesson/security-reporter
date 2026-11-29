@@ -2,6 +2,7 @@ import { SecurityConfig, CheckResult, ProjectType } from "../../interfaces/Types
 import * as fs from "fs";
 import * as path from "path";
 import { getProjectRoot } from "../utils/project-root";
+import { checkWorkflowPermissions } from "./declarative-hardening";
 import { walkProjectFiles } from "../utils/fs-scanner";
 import { spawnCommand, sanitizeNpmOutput, safeParseJSON } from "../utils/process";
 
@@ -11,6 +12,7 @@ import { spawnCommand, sanitizeNpmOutput, safeParseJSON } from "../utils/process
 export const runSecurityChecks = async (config: SecurityConfig, projectType: ProjectType): Promise<CheckResult[]> => {
   const checks = [
     checkNpmAudit(config),
+    checkWorkflowPermissions(getProjectRoot()),
     checkSecrets(config),
     checkEnvFiles(projectType),
     checkLicenses(config),

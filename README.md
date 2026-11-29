@@ -89,3 +89,7 @@ HTML/PDF reports open with a management summary and up to five priority actions,
 ### Docker hardening
 
 The default final Dockerfile stage is checked for an explicitly selected root user. A non-zero numeric UID can pass the static check; named or inherited external users, variable expressions and unsupported Dockerfile constructs are not assessed. This does not prove which UID runs in production: deployment overrides and alternate build targets must be reviewed separately. The report includes the observation, impact, action, evidence and runtime verification. Dockerfile EXPOSE does not imply a published port. No live Docker inspection or automatic remediation is performed.
+
+### Declarative hardening
+
+Inspect root Compose files and `.github/workflows/*.yml`/`.yaml` for explicit high-privilege settings: `privileged: true`, host network/PID modes, explicit wildcard host port bindings, and GitHub Actions `permissions: write-all`. These are review recommendations, not proof of exploitable vulnerabilities. Only local, bounded YAML documents are read; aliases, custom tags, unparseable documents, unsupported inheritance and omitted defaults are not resolved. No workflow execution, Docker invocation, network inspection, external includes or automatic remediation. Only named settings and relative locations are reported, never raw YAML values. The already locked YAML parser is declared directly so consumer installs do not rely on a transitive dependency.

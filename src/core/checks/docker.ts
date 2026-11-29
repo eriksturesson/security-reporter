@@ -2,6 +2,7 @@ import { DockerConfig, CheckResult } from "../../interfaces/Types";
 import * as fs from "fs";
 import * as path from "path";
 import { getProjectRoot } from "../utils/project-root";
+import { checkComposeHardening } from "./declarative-hardening";
 
 const DOCKERFILE_CANDIDATES = ["Dockerfile", "dockerfile", "Dockerfile.dev", "Dockerfile.prod"];
 
@@ -11,9 +12,11 @@ const DOCKERFILE_CANDIDATES = ["Dockerfile", "dockerfile", "Dockerfile.dev", "Do
  */
 export const runDockerChecks = async (config: DockerConfig): Promise<CheckResult[]> => {
   const root = getProjectRoot();
+  const compose = checkComposeHardening(root);
   const dockerfilePath = DOCKERFILE_CANDIDATES.map((name) => path.join(root, name)).find((p) => fs.existsSync(p));
 
   if (!dockerfilePath) {
+    if (compose) return [compose];
     return [
       {
         name: "docker",
@@ -33,7 +36,8 @@ export const runDockerChecks = async (config: DockerConfig): Promise<CheckResult
     checkDockerRuntimeUser(dockerfileContent, path.basename(dockerfilePath)),
   ];
 
-  return Promise.all(checks);
+  const results = await Promise.all(checks);
+  return compose ? [...results, compose] : results;
 };
 
 /**
