@@ -2,9 +2,10 @@ import { QualityConfig, CheckResult } from "../../interfaces/Types";
 import * as fs from "fs";
 import * as path from "path";
 import { getProjectRoot } from "../utils/project-root";
-import { walkProjectFiles, DEFAULT_EXCLUDE_DIRS } from "../utils/fs-scanner";
+import { walkProjectFiles } from "../utils/fs-scanner";
 import { spawnCommand, sanitizeNpmOutput, safeParseJSON } from "../utils/process";
 import { extractImportSpecifiers, resolveRelativeImport } from "../utils/imports";
+import { checkUnusedDependencies } from "./unused-dependencies";
 
 const CODE_EXTENSIONS = /\.(ts|tsx|js|jsx|mjs|cjs)$/i;
 
@@ -27,91 +28,6 @@ export const runQualityChecks = async (config: QualityConfig): Promise<CheckResu
 const readPackageJson = (): any => {
   const pkgPath = path.join(getProjectRoot(), "package.json");
   return safeParseJSON(fs.readFileSync(pkgPath, "utf-8"), "package.json");
-};
-
-/**
- * Unused dependencies via depcheck — actual static-analysis of imports/requires
- * across the whole project, rather than a regex over a single `src/` folder.
- */
-const checkUnusedDependencies = async (config: QualityConfig): Promise<CheckResult> => {
-  if (config.checkUnused === false) {
-    return {
-      name: "unused dependencies",
-      status: "skip",
-      severity: "info",
-      message: "Unused dependencies check disabled",
-    };
-  }
-
-  const root = getProjectRoot();
-  const pkgPath = path.join(root, "package.json");
-  if (!fs.existsSync(pkgPath)) {
-    return {
-      name: "unused dependencies",
-      status: "skip",
-      severity: "info",
-      message: "No package.json found",
-    };
-  }
-
-  try {
-    // depcheck can be slow on very large repos — never let it hang the whole scan.
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const depcheck = require("depcheck");
-    const allowUnused = config.allowUnused || [];
-
-    const result = await Promise.race([
-      depcheck(root, {
-        ignoreDirs: Array.from(DEFAULT_EXCLUDE_DIRS),
-        ignoreMatches: allowUnused,
-        skipMissing: true,
-      }),
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("depcheck timed out")), 60000)),
-    ]);
-
-    const unusedDeps = [...(result.dependencies || []), ...(result.devDependencies || [])];
-
-    if (unusedDeps.length > 0) {
-      let estimatedSize = 0;
-      const nodeModulesPath = path.join(root, "node_modules");
-      unusedDeps.forEach((dep: string) => {
-        const depPath = path.join(nodeModulesPath, dep);
-        if (fs.existsSync(depPath)) {
-          estimatedSize += getDirSize(depPath);
-        }
-      });
-      const sizeMB = (estimatedSize / 1024 / 1024).toFixed(2);
-
-      return {
-        name: "unused dependencies",
-        status: "warn",
-        severity: "warning",
-        message: `Found ${unusedDeps.length} potentially unused dependencies (~${sizeMB} MB)`,
-        details: { unused: unusedDeps.slice(0, 20), estimatedSizeMB: sizeMB, total: unusedDeps.length },
-        suggestions: [
-          "Review and remove unused dependencies to reduce bundle size",
-          `Run: npm uninstall ${unusedDeps.slice(0, 3).join(" ")}`,
-          "Add exceptions to config.quality.allowUnused if a dependency is used dynamically (e.g. CLI, config-only)",
-        ],
-      };
-    }
-
-    return {
-      name: "unused dependencies",
-      status: "pass",
-      severity: "info",
-      message: "All dependencies appear to be used",
-    };
-  } catch (error: any) {
-    return {
-      name: "unused dependencies",
-      status: "warn",
-      severity: "warning",
-      message: "Could not complete unused dependency analysis",
-      details: error.message,
-      suggestions: ["Run 'npx depcheck' manually for details"],
-    };
-  }
 };
 
 const getDirSize = (dirPath: string): number => {
