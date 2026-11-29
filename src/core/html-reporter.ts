@@ -332,13 +332,13 @@ export const reportToHtml = (report: ValidationReport): string => {
                 <div class="summary-card-title">Failed</div>
                 <div class="summary-card-value">${report.summary.failed}</div>
             </div>
-        </div>
-
-        <div class="overall-status">
             <div class="summary-card skipped">
                 <div class="summary-card-title">Skipped</div>
                 <div class="summary-card-value">${report.summary.skipped}</div>
             </div>
+        </div>
+
+        <div class="overall-status">
             <h2>Overall Status: ${escapeHtml(report.overallStatus.toUpperCase())}</h2>
             <div class="progress-bar">
                 <div class="progress-fill" style="width: ${report.summary.total > 0 ? (report.summary.passed / report.summary.total) * 100 : 0}%"></div>
