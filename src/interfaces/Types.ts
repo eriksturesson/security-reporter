@@ -60,6 +60,11 @@ export interface CheckResult {
   message: string;
   details?: any;
   suggestions?: string[];
+  /** Optional contextual guidance for evidence-based findings. */
+  category?: "hardening";
+  evidence?: string;
+  impact?: string;
+  verification?: string;
 }
 
 export interface ValidationReport {
