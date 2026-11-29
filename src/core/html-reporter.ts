@@ -344,6 +344,8 @@ export const reportToHtml = (report: ValidationReport): string => {
             .suggestions { margin-top: 0.5rem; }
             .suggestions li { padding-top: 0.2rem; padding-bottom: 0.2rem; }
             .overall-status h2 { margin-bottom: 0.2rem; }
+            .checks-group:last-child { margin-bottom: 0; }
+            footer { padding: 0.5rem 1rem; font-size: 0.75rem; break-inside: avoid; }
             h2, h3 { break-after: avoid; }
             .check-details pre { overflow-wrap: anywhere; }
             body { font-size: 10pt; }
