@@ -16,13 +16,16 @@ function safeDocument(file: string): Mapping | undefined {
     const raw = fs.readFileSync(file);
     if (raw.length > MAX_BYTES) return;
     // No YAML directives, aliases, merge keys, or custom tags are resolved.
-    const doc = YAML.parseDocument(raw.toString("utf8"), { schema: "core", version: "1.2", merge: false, maxAliasCount: 0, customTags: [] });
+    const text = raw.toString("utf8");
+    if (/^%/m.test(text)) return;
+    const doc = YAML.parseDocument(text, { schema: "core", version: "1.2", merge: false, maxAliasCount: 0, customTags: [] });
     if (doc.errors.length || doc.warnings.length) return;
     const value: unknown = doc.toJSON();
     return mapping(value) ? value : undefined;
   } catch { return undefined; }
 }
 
+const safeId = (id: string) => /^[a-zA-Z0-9_.-]{1,80}$/.test(id) ? id : "[identifier omitted]";
 type Evidence = { file: string; setting: string };
 function result(name: string, findings: Evidence[], total: number, inspected: number, incomplete: number, impact: string, action: string, verification: string): CheckResult {
   return {
@@ -60,9 +63,9 @@ export function checkWorkflowPermissions(root: string): CheckResult {
           if (doc.permissions === "write-all") add(file, "workflow permissions: write-all");
           // Missing workflow permissions means the repository default is unknown.
           if (!has(doc, "permissions") || has(doc, "permissions") && typeof doc.permissions !== "string" && !mapping(doc.permissions)) incomplete++;
-          for (const job of Object.values(doc.jobs)) {
+          for (const [id, job] of Object.entries(doc.jobs)) {
             if (!mapping(job) || has(job, "<<")) { incomplete++; continue; }
-            if (job.permissions === "write-all") add(file, "job permissions: write-all");
+            if (job.permissions === "write-all") add(file, "job " + safeId(id) + " permissions: write-all");
           }
         }
       }
@@ -90,18 +93,18 @@ export function checkComposeHardening(root: string): CheckResult | undefined {
     if (!doc || !mapping(doc.services) || has(doc, "<<")) { incomplete++; continue; }
     inspected++;
     if (has(doc, "include")) incomplete++;
-    for (const service of Object.values(doc.services)) {
+    for (const [id, service] of Object.entries(doc.services)) {
       if (!mapping(service) || has(service, "<<")) { incomplete++; continue; }
       if (has(service, "extends")) incomplete++;
-      if (service.privileged === true) add(file, "service privileged: true");
-      if (service.network_mode === "host") add(file, "service network_mode: host");
-      if (service.pid === "host") add(file, "service pid: host");
+      if (service.privileged === true) add(file, "service " + safeId(id) + " privileged: true");
+      if (service.network_mode === "host") add(file, "service " + safeId(id) + " network_mode: host");
+      if (service.pid === "host") add(file, "service " + safeId(id) + " pid: host");
       if (typeof service.privileged === "string" || typeof service.network_mode === "string" && service.network_mode.includes("$") || typeof service.pid === "string" && service.pid.includes("$")) incomplete++;
       if (Array.isArray(service.ports)) {
         for (const port of service.ports) {
           if (typeof port === "string" && /^(?:0\.0\.0\.0|\[::\]):\d+(?:-\d+)?:\d+(?:-\d+)?(?:\/(?:tcp|udp))?$/.test(port)
               || mapping(port) && (port.host_ip === "0.0.0.0" || port.host_ip === "::")) {
-            add(file, "service port explicitly bound to all interfaces");
+            add(file, "service " + safeId(id) + " port explicitly bound to all interfaces");
           } else if (typeof port === "string" && port.includes("$") || mapping(port) && typeof port.host_ip === "string" && port.host_ip.includes("$")) incomplete++;
         }
       } else if (has(service, "ports")) incomplete++;
