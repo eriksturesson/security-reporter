@@ -85,3 +85,7 @@ Secret patterns are built into the tool; project-local `config/patterns.json` no
 Secret scan coverage counts files read, unreadable files, inaccessible entries, oversized files, depth-limited directories, deliberately excluded directories, skipped symlinks and unsupported files. An unexpected gap (inaccessible, oversized, depth-limited, unreadable or no files read) produces a warning, or an incomplete note alongside detected findings. Policy exclusions remain excluded, not failures. Counts describe entries encountered, not files inside excluded directories. No skipped paths or raw contents are emitted by the coverage counters.
 
 HTML/PDF reports open with a management summary and up to five priority actions, based on failed checks and warnings. Each action shows the finding, suggested next step and verification reminder; full details follow. The report describes check scope and is not a security certification or a live-deployment assessment.
+
+### Docker hardening
+
+The default final Dockerfile stage is checked for an explicitly selected root user. A non-zero numeric UID can pass the static check; named or inherited external users, variable expressions and unsupported Dockerfile constructs are not assessed. This does not prove which UID runs in production: deployment overrides and alternate build targets must be reviewed separately. The report includes the observation, impact, action, evidence and runtime verification. Dockerfile EXPOSE does not imply a published port. No live Docker inspection or automatic remediation is performed.

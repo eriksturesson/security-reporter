@@ -30,6 +30,7 @@ export const runDockerChecks = async (config: DockerConfig): Promise<CheckResult
     checkDockerfileEnvVars(config, dockerfileContent, dockerfilePath),
     checkDockerignore(root, dockerfileContent),
     checkDockerBuildArgs(dockerfileContent),
+    checkDockerRuntimeUser(dockerfileContent, path.basename(dockerfilePath)),
   ];
 
   return Promise.all(checks);
@@ -167,7 +168,12 @@ const checkDockerBuildArgs = async (content: string): Promise<CheckResult> => {
     .map((l) => l.trim())
     .filter((l) => /^ARG\s+/i.test(l));
 
-  const risky = argLines.filter((l) => /(PASSWORD|SECRET|TOKEN|KEY)\s*=\s*\S+/i.test(l));
+  const risky = content.split(/\r?\n/).flatMap((line, index) => {
+    const match = line.trim().match(/^ARG\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\S+/i);
+    return match && /(PASSWORD|SECRET|TOKEN|KEY)/i.test(match[1])
+      ? [{ line: index + 1, variable: match[1] }]
+      : [];
+  });
 
   if (risky.length > 0) {
     return {
@@ -189,4 +195,64 @@ const checkDockerBuildArgs = async (content: string): Promise<CheckResult> => {
     severity: "info",
     message: argLines.length > 0 ? `${argLines.length} ARG instruction(s) checked, no obvious secrets` : "No ARG instructions found",
   };
+};
+
+
+/**
+ * Conservative static check of the default final stage, not live privileges.
+ * Do not infer a base image's USER or resolve variable expressions.
+ */
+export const checkDockerRuntimeUser = (content: string, filename = "Dockerfile"): CheckResult => {
+  type User = { kind: "root" | "non-root" | "unknown"; line?: number };
+  let current: User | undefined;
+  let alias: string | undefined;
+  const stages = new Map<string, User>();
+  const unknown = (): User => ({ kind: "unknown" });
+  const context = {
+    category: "hardening" as const,
+    evidence: filename + " (default final stage; static configuration only)",
+    impact: "Running as root increases the privileges available to compromised application code inside the container.",
+    verification: "Inspect the deployed container user, including runtime overrides, and verify that the application starts and works with its required file permissions.",
+  };
+  const unresolved = (): CheckResult => ({
+    name: "container runtime user", status: "skip", severity: "info",
+    message: "Runtime user could not be determined from this Dockerfile",
+    ...context,
+    suggestions: ["Review the base image and deployment user; use a non-root account where feasible."],
+  });
+  // Conservative handling of constructs that can change parsing (heredocs,
+  // alternate escape characters, continuations). Never interpret their bodies.
+  if (/^\s*#\s*escape\s*=/im.test(content) || /<<|\\[ \t]*\r?$/m.test(content)) return unresolved();
+  for (const [index, raw] of content.split(/\r?\n/).entries()) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    if (/^FROM\b/i.test(line)) {
+      if (current && alias) stages.set(alias, current);
+      const match = line.match(/^FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+([a-z0-9_.-]+))?\s*$/i);
+      if (!match) return unresolved();
+      current = stages.get(match[1].toLowerCase()) || unknown();
+      alias = match[2]?.toLowerCase();
+    } else if (/^USER\b/i.test(line)) {
+      if (!current) return unresolved();
+      const match = line.match(/^USER\s+([a-zA-Z0-9_.-]+)(?::[a-zA-Z0-9_.-]+)?\s*$/i);
+      if (!match) {
+        current = { kind: "unknown", line: index + 1 };
+        continue;
+      }
+      const user = match[1];
+      current = { kind: user.toLowerCase() === "root" || /^0+$/.test(user) ? "root" : /^[1-9]\d*$/.test(user) ? "non-root" : "unknown", line: index + 1 };
+    }
+  }
+  if (!current) return unresolved();
+  const evidence = current.line ? filename + ":" + current.line + " (USER; default final stage or inherited stage)" : context.evidence;
+  if (current.kind === "root") return {
+    ...context, evidence, name: "container runtime user", status: "warn", severity: "warning",
+    message: "The default final stage explicitly selects a root user",
+    suggestions: ["Use a non-root runtime account if the application does not require root; grant only required file permissions."],
+  };
+  if (current.kind === "non-root") return {
+    ...context, evidence, name: "container runtime user", status: "pass", severity: "info",
+    message: "The default final stage specifies a non-zero numeric user ID; live runtime not verified",
+  };
+  return { ...unresolved(), evidence };
 };
