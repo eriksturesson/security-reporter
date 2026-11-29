@@ -14,7 +14,7 @@ Security and quality reporting for Node.js projects — local scans that produce
 
 Install
 
-Requires Node.js 22.12.0 or newer. Node.js 22 and 24 are verified by CI. Older Node.js runtimes are no longer supported by the upgraded PDF rendering dependency.
+Requires Node.js 22.12.0 or newer. Node.js 22, 24 and 26 are verified by CI. Older Node.js runtimes are no longer supported by the upgraded PDF rendering dependency.
 
 ```bash
 # Global (run `security-reporter` directly)
@@ -64,7 +64,7 @@ See the full changelog for recent changes and release notes: [CHANGELOG.md](CHAN
 
 CI and sharing reports
 
-The library's CI verifies Node.js 22 and 24, runs its tests without watch mode, and audits the committed lockfile. Use `npm run test:watch` for interactive development.
+The library's CI verifies Node.js 22, 24 and 26, installs the packed CLI in a clean consumer, runs its tests without watch mode, and audits the committed lockfile. Use `npm run test:watch` for interactive development.
 
 When scanning a project, treat all generated reports as sensitive until reviewed. Do not upload reports from private projects to public CI, public issues or public artifact storage. Use private, access-controlled report delivery for management reporting. A report describes the checks that actually ran; it does not certify absence of security risk.
 

@@ -9,9 +9,13 @@ All notable changes to this project will be documented in this file.
 - Restrict PDF rendering to the report's exact file URL, disable scripts, and redact blocked resource URLs from logs. Verify synthetic reports with sandboxed Chrome in CI.
 - Update Puppeteer and compatible locked dependencies; enforce the High/Critical audit gate in CI.
 
+### Verification
+
+- Verify both installed CLI aliases and the library entry point in a clean npm consumer on Node 22, 24 and 26.
+
 ### Breaking compatibility change
 
-- Node.js 22.12.0 or later is required by Puppeteer 25; CI verifies Node.js 22 and 24. This requires a new major release rather than silently changing the Node.js support of an existing version.
+- Node.js 22.12.0 or later is required by Puppeteer 25; CI verifies Node.js 22, 24 and 26. This requires a new major release rather than silently changing the Node.js support of an existing version.
 
 ## [1.1.0] - 2026-08-08
 
