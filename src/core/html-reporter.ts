@@ -25,13 +25,45 @@ const escapeHtml = (unsafe: string): string => {
  */
 export const reportToHtml = (report: ValidationReport): string => {
   const criticalChecks = report.checks.filter((c) => c.severity === "critical" && c.status === "fail");
-  const errorChecks = report.checks.filter((c) => c.severity === "error" && c.status === "fail");
+  const errorChecks = report.checks.filter((c) => c.severity !== "critical" && c.status === "fail");
   const warningChecks = report.checks.filter((c) => c.status === "warn");
   const passedChecks = report.checks.filter((c) => c.status === "pass");
   const skippedChecks = report.checks.filter((c) => c.status === "skip");
 
   const overallColor =
     report.overallStatus === "pass" ? "#10b981" : report.overallStatus === "warn" ? "#f59e0b" : report.overallStatus === "skip" ? "#9ca3af" : "#ef4444";
+
+  // Prioritize actual failed checks, then warnings. No invented risk score.
+  const priority = (c: CheckResult): number =>
+    c.status === "fail" ? (c.severity === "critical" ? 0 : 1) : 2;
+  const actions = report.checks.filter(c => c.status === "fail" || c.status === "warn")
+    .sort((a, b) => priority(a) - priority(b));
+  const scope = report.summary.total > 0
+    ? `${report.summary.total - report.summary.skipped} of ${report.summary.total} checks returned a non-skipped result; ${report.summary.skipped} skipped.`
+    : "No checks were reported.";
+  const conclusion = report.summary.total === 0 || report.summary.total === report.summary.skipped
+    ? "Not assessed — no completed checks."
+    : report.summary.failed > 0 ? "Action required — failed checks need investigation."
+    : report.summary.warnings > 0 ? "Review recommended — warnings or incomplete checks need follow-up."
+    : "No issues reported by completed checks.";
+  const actionCards = actions.slice(0, 5).map((check, index) => `
+      <article class="action">
+        <div class="action-heading"><span class="action-number">${index + 1}</span>
+        <div><strong>${escapeHtml(check.name)}</strong><p class="action-priority">${check.status === "fail" ? "Investigate first" : "Review"} · ${escapeHtml(check.severity)}</p></div></div>
+        <p><strong>Finding:</strong> ${escapeHtml(check.message)}</p>
+        <p><strong>Next step:</strong> ${escapeHtml(check.suggestions?.[0] || "Review the detailed result with the system owner before deciding on a change.")}</p>
+        <p class="verification"><strong>Verify:</strong> Confirm the change in the affected environment and repeat the relevant check.</p>
+      </article>`).join("");
+  const executive = `
+    <section class="executive" aria-labelledby="management-heading">
+      <h2 id="management-heading">Management summary</h2>
+      <p class="conclusion">${escapeHtml(conclusion)}</p>
+      <p>${escapeHtml(scope)}</p>
+      <p class="scope-note">This is a report of the selected checks, not a security certification or verification of live deployment. Skipped checks were not assessed; warnings can include checks that could not complete.</p>
+      <h3>Priority actions</h3>
+      ${actions.length ? actionCards : '<p>No failed or warning checks to prioritize. Review scope before drawing conclusions.</p>'}
+      ${actions.length > 5 ? '<p class="scope-note">Showing the first 5 of ' + actions.length + ' findings. See detailed results below for the rest.</p>' : ''}
+    </section>`;
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -68,13 +100,13 @@ export const reportToHtml = (report: ValidationReport): string => {
         }
         
         header {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background: #17324d;
             color: white;
-            padding: 3rem 2rem;
+            padding: 1.75rem 2rem;
         }
         
         h1 {
-            font-size: 2.5rem;
+            font-size: 2rem;
             margin-bottom: 0.5rem;
             display: flex;
             align-items: center;
@@ -101,16 +133,16 @@ export const reportToHtml = (report: ValidationReport): string => {
         
         .summary {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-            gap: 1.5rem;
-            padding: 2rem;
+            grid-template-columns: repeat(auto-fit, minmax(116px, 1fr));
+            gap: 0.75rem;
+            padding: 1.25rem 2rem;
             background: #f9fafb;
         }
         
         .summary-card {
             background: white;
-            padding: 1.5rem;
-            border-radius: 8px;
+            padding: 0.85rem;
+            border-radius: 6px;
             box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
             border-left: 4px solid #e5e7eb;
         }
@@ -279,15 +311,34 @@ export const reportToHtml = (report: ValidationReport): string => {
             transition: width 0.3s ease;
         }
         
+        .executive { padding: 1.25rem 2rem; border-top: 1px solid #e5e7eb; }
+        .executive h2, .details-heading { font-size: 1.45rem; color: #17324d; margin-bottom: 0.6rem; }
+        .executive h3 { font-size: 1.15rem; margin: 1.1rem 0 0.6rem; }
+        .conclusion { font-size: 1.2rem; font-weight: 650; margin-bottom: 0.4rem; }
+        .scope-note, .verification { color: #4b5563; font-size: 0.9rem; margin-top: 0.5rem; }
+        .action { border: 1px solid #dbe3ea; border-left: 3px solid #53718a; border-radius: 6px; padding: 0.9rem; margin: 0.65rem 0; overflow-wrap: anywhere; }
+        .action p { margin-top: 0.3rem; }
+        .action-heading { display: flex; gap: 0.65rem; align-items: start; }
+        .action-number { font-size: 1.2rem; color: #17324d; font-weight: 700; }
+        .action-priority { font-size: 0.82rem; color: #4b5563; }
+        .check-card { overflow-wrap: anywhere; }
         @media print {
             body {
                 background: white;
                 padding: 0;
             }
             
-            .container {
-                box-shadow: none;
-            }
+            .container { box-shadow: none; border-radius: 0; overflow: visible; }
+            header { padding: 1rem; }
+            .summary { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.35rem; padding: 0.6rem 1rem; }
+            .summary-card { padding: 0.5rem; box-shadow: none; }
+            .summary-card-title { font-size: 0.65rem; }
+            .summary-card-value { font-size: 1.3rem; }
+            .executive, .checks-section, .overall-status { padding: 1rem; }
+            .action, .check-header, .summary-card { break-inside: avoid; }
+            h2, h3 { break-after: avoid; }
+            .check-details pre { overflow-wrap: anywhere; }
+            body { font-size: 10pt; }
         }
     </style>
 </head>
@@ -298,7 +349,7 @@ export const reportToHtml = (report: ValidationReport): string => {
                 <span>🛡️</span>
                 <span>Security Reporter</span>
             </h1>
-            <p class="subtitle">Comprehensive Security &amp; Quality Analysis</p>
+            <p class="subtitle">Security &amp; quality findings</p>
             <div class="meta">
                 <div class="meta-item">
                     <span>📅</span>
@@ -345,7 +396,9 @@ export const reportToHtml = (report: ValidationReport): string => {
             </div>
         </div>
 
+        ${executive}
         <div class="checks-section">
+            <h2 class="details-heading">Detailed check results</h2>
             ${
               criticalChecks.length > 0
                 ? `
