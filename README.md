@@ -103,3 +103,7 @@ Pull request CI provides a short-lived `synthetic-report-preview` artifact with 
 ### Release and test evidence
 
 Test/build checks inspect configuration in the selected project root; they do not execute tests or builds and do not verify passing tests or coverage. Optional package dry-run uses `npm pack --dry-run --ignore-scripts` and omits raw command output from the report. CI and release verification install the actual tarball in a clean consumer and audit the resulting production dependency tree as well as the repository lockfile. A High/Critical finding blocks release; Moderate findings remain visible.
+
+### Unused dependency review (2.0)
+
+The previous archived depcheck analyzer is replaced with bounded static JavaScript/TypeScript parsing using Babel. It reviews direct dependencies and devDependencies in the root package, detects literal imports/re-exports/require/dynamic imports, and treats mentions in scripts, configuration and other string literals conservatively as possible use. `quality.allowUnused` accepts exact package names (not glob patterns). Reports identify **possible removal candidates**, never verified unused packages; review plugins, CLI aliases, generated code and runtime loading before removal. Workspaces, unsupported source syntax, dynamic module specifiers, read failures and scan limits are explicitly not fully assessed. No project modules, scripts or config are executed by this check. Other checks have their own trust boundaries.
