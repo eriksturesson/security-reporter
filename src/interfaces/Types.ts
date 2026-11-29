@@ -12,6 +12,8 @@ export interface GuardianConfig {
 }
 
 export interface SecurityConfig {
+  /** Set false to skip the entire check group. Defaults to enabled. */
+  enabled?: boolean;
   auditLevel?: "info" | "low" | "moderate" | "high" | "critical";
   checkSecrets?: boolean;
   allowedLicenses?: string[];
@@ -22,6 +24,8 @@ export interface SecurityConfig {
 }
 
 export interface QualityConfig {
+  /** Set false to skip the entire check group. Defaults to enabled. */
+  enabled?: boolean;
   checkUnused?: boolean;
   checkDuplicates?: boolean;
   checkOutdated?: boolean;
@@ -30,11 +34,15 @@ export interface QualityConfig {
 }
 
 export interface DockerConfig {
+  /** Set false to skip the entire check group. Defaults to enabled. */
+  enabled?: boolean;
   checkEnvInBuild?: boolean;
   requiredEnvVars?: string[];
 }
 
 export interface TestConfig {
+  /** Set false to skip the entire check group. Defaults to enabled. */
+  enabled?: boolean;
   run?: boolean;
   coverageThreshold?: number;
 }
