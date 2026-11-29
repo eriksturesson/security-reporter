@@ -121,7 +121,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" && test -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}"
+          test -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
+          test -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}"
           echo "GitHub OIDC request context available."
           npm --version
           node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); if (!(a>11 || (a===11 && (b>5 || (b===5 && c>=1))))) process.exit(1)' "$(npm --version)"
@@ -149,7 +150,7 @@ jobs:
               echo "::error::OIDC exchange rejected: package/publisher not found."
             elif grep -Eqi 'oidc.*(failed|error)' "$log"; then
               echo "::error::OIDC exchange failed; check publisher identity and allowed actions."
-            elif grep -qi 'oidc' "$log"; then
+            elif grep -Eqi '^npm (verbose|silly|notice|warn|error) oidc([[:space:]]|$)' "$log"; then
               echo "::error::OIDC was attempted; npm publish failed."
             else
               echo "::error::No OIDC diagnostic observed; npm publish failed."
@@ -215,7 +216,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" && test -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}"
+          test -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
+          test -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}"
           echo "GitHub OIDC request context available."
           npm --version
           node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); if (!(a>11 || (a===11 && (b>5 || (b===5 && c>=1))))) process.exit(1)' "$(npm --version)"
@@ -243,7 +245,7 @@ jobs:
               echo "::error::OIDC exchange rejected: package/publisher not found."
             elif grep -Eqi 'oidc.*(failed|error)' "$log"; then
               echo "::error::OIDC exchange failed; check publisher identity and allowed actions."
-            elif grep -qi 'oidc' "$log"; then
+            elif grep -Eqi '^npm (verbose|silly|notice|warn|error) oidc([[:space:]]|$)' "$log"; then
               echo "::error::OIDC was attempted; npm publish failed."
             else
               echo "::error::No OIDC diagnostic observed; npm publish failed."
