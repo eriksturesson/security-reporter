@@ -20,6 +20,7 @@ export const reportToTerminal = (report: ValidationReport): void => {
   console.log(centerText("🛡️  SECURITY REPORTER", width));
   console.log(centerText(`Security & Quality Report`, width));
   console.log(line);
+  console.log(`Project: ${report.project ? report.project.name + (report.project.version ? " · v" + report.project.version : "") : "Not identified"} (declared package identity)`);
   console.log(`📊 Project Type: ${report.projectType}`);
   console.log(`⏱️  Execution Time: ${report.executionTime}ms`);
   console.log(`📅 ${report.timestamp.toLocaleString()}`);
@@ -27,7 +28,7 @@ export const reportToTerminal = (report: ValidationReport): void => {
 
   // Group checks by severity/status
   const critical = report.checks.filter((c) => c.severity === "critical" && c.status === "fail");
-  const errors = report.checks.filter((c) => c.severity === "error" && c.status === "fail");
+  const errors = report.checks.filter((c) => c.severity !== "critical" && c.status === "fail");
   const warnings = report.checks.filter((c) => c.status === "warn");
   const passed = report.checks.filter((c) => c.status === "pass");
   const skipped = report.checks.filter((c) => c.status === "skip");
@@ -395,6 +396,7 @@ export const reportToMarkdown = (report: ValidationReport): string => {
   let md = "# 🛡️ Security Report\n\n";
 
   md += `**Generated:** ${report.timestamp.toISOString()}\n`;
+  md += `**Project:** ${report.project ? report.project.name + (report.project.version ? " · v" + report.project.version : "") : "Not identified"} (declared package identity)\n`; 
   md += `**Project Type:** ${report.projectType}\n`;
   md += `**Execution Time:** ${report.executionTime}ms\n\n`;
 
@@ -406,6 +408,12 @@ export const reportToMarkdown = (report: ValidationReport): string => {
   md += `| ⚠️ Warnings | ${report.summary.warnings} |\n`;
   md += `| ❌ Failed | ${report.summary.failed} |\n`;
   md += `| ⏭️ Skipped | ${report.summary.skipped} |\n\n`;
+
+  if (report.groups?.length) {
+    md += "## Checks by area\n\n| Area | Passed | Warnings | Failed | Skipped |\n|---|---:|---:|---:|---:|\n";
+    for (const group of report.groups) md += `| ${group.name} | ${group.passed} | ${group.warnings} | ${group.failed} | ${group.skipped} |\n`;
+    md += "\nCounts describe selected check results, not complete coverage or live deployment security.\n\n";
+  }
 
   // Group by status
   const failed = report.checks.filter((c) => c.status === "fail");

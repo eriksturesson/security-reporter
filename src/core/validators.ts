@@ -3,13 +3,15 @@ import { runSecurityChecks } from "./checks/security";
 import { runQualityChecks } from "./checks/quality";
 import { runDockerChecks } from "./checks/docker";
 import { runTestChecks } from "./checks/tests";
+import { readProjectManifest, projectIdentity } from "./utils/report-project";
 
 /**
  * Main validation runner - coordinates all checks
  */
 export const runValidation = async (config: GuardianConfig = {}): Promise<ValidationReport> => {
   const startTime = Date.now();
-  const projectType = config.projectType || detectProjectType();
+  const manifest = readProjectManifest();
+  const projectType = config.projectType || detectProjectType(manifest);
 
   console.log(`🛡️  Running validation for ${projectType} project...\n`);
 
@@ -27,7 +29,13 @@ export const runValidation = async (config: GuardianConfig = {}): Promise<Valida
   ]);
 
   // Combine all results
-  const allChecks = [...securityResults, ...qualityResults, ...dockerResults, ...testResults];
+  const groups = [
+    { name: "security" as const, checks: securityResults },
+    { name: "quality" as const, checks: qualityResults },
+    { name: "docker" as const, checks: dockerResults },
+    { name: "tests" as const, checks: testResults },
+  ];
+  const allChecks = groups.flatMap(group => group.checks);
 
   // Calculate summary
   const summary = calculateSummary(allChecks);
@@ -36,6 +44,8 @@ export const runValidation = async (config: GuardianConfig = {}): Promise<Valida
   const report: ValidationReport = {
     timestamp: new Date(),
     projectType,
+    project: projectIdentity(manifest),
+    groups: groups.map(group => ({ name: group.name, ...calculateSummary(group.checks) })),
     overallStatus,
     summary,
     checks: allChecks,
@@ -48,17 +58,17 @@ export const runValidation = async (config: GuardianConfig = {}): Promise<Valida
 /**
  * Detect project type based on dependencies
  */
-const detectProjectType = (): "frontend" | "backend" | "fullstack" => {
+const detectProjectType = (pkg: Record<string, unknown> | undefined): "frontend" | "backend" | "fullstack" => {
   try {
-    const pkg = require(process.cwd() + "/package.json");
-    const deps = { ...pkg.dependencies, ...pkg.devDependencies };
+    const names = (value: unknown) => value && typeof value === "object" && !Array.isArray(value) ? Object.keys(value) : [];
+    const deps = [...names(pkg?.dependencies), ...names(pkg?.devDependencies)];
 
     const hasFrontend = ["react", "vue", "angular", "svelte", "next"].some((lib) =>
-      Object.keys(deps).some((dep) => dep.includes(lib)),
+      deps.some((dep) => dep.includes(lib)),
     );
 
     const hasBackend = ["express", "fastify", "koa", "@nestjs/core", "firebase-functions"].some((lib) =>
-      Object.keys(deps).includes(lib),
+      deps.includes(lib),
     );
 
     if (hasFrontend && hasBackend) return "fullstack";

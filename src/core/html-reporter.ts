@@ -56,12 +56,14 @@ export const reportToHtml = (report: ValidationReport): string => {
         <p class="verification"><strong>Verify:</strong> ${escapeHtml(check.verification || "Confirm the change in the affected environment and repeat the relevant check.")}</p>
         ${check.evidence ? `<p class="scope-note"><strong>Evidence:</strong> ${escapeHtml(check.evidence)}</p>` : ""}
       </article>`).join("");
+  const groupRows = report.groups?.map(group => `<tr><th scope="row">${escapeHtml(({ security: "Security & CI", quality: "Code & dependencies", docker: "Container & hardening", tests: "Tests" })[group.name] || group.name)}</th><td>${group.passed}</td><td>${group.warnings}</td><td>${group.failed}</td><td>${group.skipped}</td></tr>`).join("") || "";
   const executive = `
     <section class="executive" aria-labelledby="management-heading">
       <h2 id="management-heading">Management summary</h2>
       <p class="conclusion">${escapeHtml(conclusion)}</p>
       <p>${escapeHtml(scope)}</p>
       <p class="scope-note">This is a report of the selected checks, not a security certification or verification of live deployment. Skipped checks were not assessed; warnings can include checks that could not complete.</p>
+      ${groupRows ? `<h3>Checks by area</h3><table class="scope-table"><thead><tr><th scope="col">Area</th><th scope="col">Passed</th><th scope="col">Warnings</th><th scope="col">Failed</th><th scope="col">Skipped</th></tr></thead><tbody>${groupRows}</tbody></table><p class="scope-note">Counts describe check results, not severity scores or complete coverage of an area.</p>` : ""}
       <h3>Priority actions</h3>
       ${actions.length ? actionCards : '<p>No failed or warning checks to prioritize. Review scope before drawing conclusions.</p>'}
       ${actions.length > 5 ? '<p class="scope-note">Showing the first 5 of ' + actions.length + ' findings. See detailed results below for the rest.</p>' : ''}
@@ -314,6 +316,14 @@ export const reportToHtml = (report: ValidationReport): string => {
         }
         
         .executive { padding: 1.25rem 2rem; border-top: 1px solid #e5e7eb; }
+        .project-identity { font-size: 1.25rem; font-weight: 650; margin-top: 0.7rem; overflow-wrap: anywhere; }
+        .identity-note { font-size: 0.8rem; opacity: 0.85; }
+        .scope-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+        .scope-table th, .scope-table td { padding: 0.45rem 0.3rem; border-bottom: 1px solid #dbe3ea; text-align: right; }
+        .scope-table th:first-child { text-align: left; }
+        .scope-table thead th { color: #17324d; font-size: 0.8rem; }
+        .scope-table tr { break-inside: avoid; }
+        @media (max-width: 560px) { .scope-table { font-size: 0.75rem; } .scope-table thead th { font-size: 0.68rem; } }
         .executive h2, .details-heading { font-size: 1.45rem; color: #17324d; margin-bottom: 0.6rem; }
         .executive h3 { font-size: 1.15rem; margin: 1.1rem 0 0.6rem; }
         .conclusion { font-size: 1.2rem; font-weight: 650; margin-bottom: 0.4rem; }
@@ -352,6 +362,8 @@ export const reportToHtml = (report: ValidationReport): string => {
                 <span>Security Reporter</span>
             </h1>
             <p class="subtitle">Security &amp; quality findings</p>
+            <p class="project-identity">${report.project ? escapeHtml(report.project.name) + (report.project.version ? " · v" + escapeHtml(report.project.version) : "") : "Project not identified"}</p>
+            <p class="identity-note">Declared package identity · not live deployment version</p>
             <div class="meta">
                 <div class="meta-item">
                     <span>📅</span>

@@ -67,7 +67,24 @@ export interface CheckResult {
   verification?: string;
 }
 
+export interface ReportProject {
+  /** Declared package identity, not a verified deployment identifier. */
+  name: string;
+  version?: string;
+}
+
+export interface ReportGroupSummary {
+  name: "security" | "quality" | "docker" | "tests";
+  total: number;
+  passed: number;
+  warnings: number;
+  failed: number;
+  skipped: number;
+}
+
 export interface ValidationReport {
+  project?: ReportProject;
+  groups?: ReportGroupSummary[];
   timestamp: Date;
   projectType: ProjectType;
   overallStatus: CheckStatus;
