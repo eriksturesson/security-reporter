@@ -334,7 +334,7 @@ export const checkSecrets = async (config: SecurityConfig): Promise<CheckResult>
   let filesScanned = 0;
   let unreadableFiles = 0;
   try {
-    walkProjectFiles(projectRoot, {
+    const walkCoverage = walkProjectFiles(projectRoot, {
       extensions: SECRET_FILE_EXTENSIONS,
       onFile: (filePath) => {
         try {
@@ -356,21 +356,23 @@ export const checkSecrets = async (config: SecurityConfig): Promise<CheckResult>
       },
     });
 
-    const coverage = { filesScanned, unreadableFiles, patternsChecked: patterns.length };
+    const coverage = { filesScanned, unreadableFiles, patternsChecked: patterns.length, ...walkCoverage };
+    const incomplete = unreadableFiles > 0 || filesScanned === 0 || walkCoverage.inaccessibleEntries > 0 || walkCoverage.oversizedFiles > 0 || walkCoverage.depthLimitedDirectories > 0;
     if (totalMatches > 0) {
       return {
         name: "secrets scan",
         status: "fail",
         severity: "critical",
-        message: "Found " + totalMatches + " potential secret pattern matches; review locally",
+        message: "Found " + totalMatches + " potential secret pattern matches; review locally" + (incomplete ? " (scan incomplete)" : ""),
         details: { matches, totalMatches, ...coverage },
         suggestions: ["Review reported file and line locally; rotate any exposed real credentials", "Use environment variables or a secret store"],
       };
     }
-    if (unreadableFiles > 0 || filesScanned === 0) {
+    if (incomplete) {
       return {
         name: "secrets scan", status: "warn", severity: "warning",
         message: "Secret scanning incomplete; no conclusion about unscanned files",
+        suggestions: ["Review coverage counts and inspect inaccessible, oversized or deeply nested files separately"],
         details: coverage,
       };
     }
