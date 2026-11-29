@@ -17,6 +17,8 @@ All notable changes to this project will be documented in this file.
 
 ### Verification
 
+- Report secret-scan coverage and warn on unreadable, oversized or depth-limited inputs instead of presenting an incomplete scan as clean. Retain explicit policy-exclusion counts.
+
 - Honor CLI scan-group opt-outs and equivalent config/API options before invoking check functions. Explicitly report skipped groups in all formats; entirely skipped strict scans fail rather than silently passing.
 
 - Verify both installed CLI aliases and the library entry point in a clean npm consumer on Node 22, 24 and 26.
