@@ -42,20 +42,41 @@ export interface WalkOptions {
  * Carries over the path-traversal and symlink protections from the original
  * secrets scanner (which used to only walk <root>/src): resolved paths are
  * verified to stay inside root, symlinks are never followed, and hidden
- * directories are skipped unless explicitly excluded.
+ * directories are skipped by policy. Coverage counts skipped entries without
+ * exposing their names or contents.
  */
-export const walkProjectFiles = (root: string, options: WalkOptions): void => {
+export interface WalkCoverage {
+  excludedDirectories: number;
+  symlinksSkipped: number;
+  oversizedFiles: number;
+  depthLimitedDirectories: number;
+  inaccessibleEntries: number;
+  unsupportedFiles: number;
+}
+
+export const walkProjectFiles = (root: string, options: WalkOptions): WalkCoverage => {
+  const coverage: WalkCoverage = {
+    excludedDirectories: 0, symlinksSkipped: 0, oversizedFiles: 0,
+    depthLimitedDirectories: 0, inaccessibleEntries: 0, unsupportedFiles: 0,
+  };
   const projectRoot = path.resolve(root);
   const excludeDirs = new Set([...DEFAULT_EXCLUDE_DIRS, ...(options.excludeDirs || [])]);
   const maxFileSize = options.maxFileSize ?? 10 * 1024 * 1024;
 
+  const withinRoot = (candidate: string) => {
+    const relative = path.relative(projectRoot, candidate);
+    return relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative);
+  };
+
   const visit = (dir: string, depth: number) => {
     if (depth > MAX_DEPTH) {
+      coverage.depthLimitedDirectories++;
       return;
     }
 
     const normalizedDir = path.resolve(dir);
-    if (!normalizedDir.startsWith(projectRoot)) {
+    if (!withinRoot(normalizedDir)) {
+      coverage.inaccessibleEntries++;
       return;
     }
 
@@ -63,22 +84,26 @@ export const walkProjectFiles = (root: string, options: WalkOptions): void => {
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true });
     } catch {
+      coverage.inaccessibleEntries++;
       return;
     }
 
     for (const entry of entries) {
       if (entry.isSymbolicLink()) {
+        coverage.symlinksSkipped++;
         continue;
       }
 
       const filePath = path.join(dir, entry.name);
       const resolvedPath = path.resolve(filePath);
-      if (!resolvedPath.startsWith(projectRoot)) {
+      if (!withinRoot(resolvedPath)) {
+        coverage.inaccessibleEntries++;
         continue;
       }
 
       if (entry.isDirectory()) {
         if (excludeDirs.has(entry.name) || entry.name.startsWith(".")) {
+          coverage.excludedDirectories++;
           continue;
         }
         visit(filePath, depth + 1);
@@ -86,17 +111,22 @@ export const walkProjectFiles = (root: string, options: WalkOptions): void => {
         try {
           const stats = fs.statSync(filePath);
           if (stats.size > maxFileSize) {
+            coverage.oversizedFiles++;
             continue;
           }
         } catch {
+          coverage.inaccessibleEntries++;
           continue;
         }
         options.onFile(filePath);
+      } else if (entry.isFile()) {
+        coverage.unsupportedFiles++;
       }
     }
   };
 
   visit(projectRoot, 0);
+  return coverage;
 };
 
 /** Count files matching `extensions` under root, using the same excludes as walkProjectFiles. */
