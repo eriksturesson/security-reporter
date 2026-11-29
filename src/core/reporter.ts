@@ -148,7 +148,9 @@ export const reportToTerminal = (report: ValidationReport): void => {
         ? "OVERALL STATUS: FAILED - Action Required"
         : report.overallStatus === "warn"
           ? "OVERALL STATUS: WARNING - Review Recommended"
-          : "OVERALL STATUS: PASSED - All Good";
+          : report.overallStatus === "skip"
+          ? "OVERALL STATUS: SKIPPED - No checks completed"
+          : "OVERALL STATUS: PASSED - Completed checks only";
     console.log(`\n${centerText(text, width)}\n`);
   } else {
     const statusDisplay = getOverallStatusDisplay(report.overallStatus);
@@ -448,6 +450,12 @@ export const reportToMarkdown = (report: ValidationReport): string => {
     md += "\n";
   }
 
+  const skipped = report.checks.filter((c) => c.status === "skip");
+  if (skipped.length > 0) {
+    md += "## Skipped Checks\n\n";
+    skipped.forEach((check) => { md += `- **${check.name}:** ${check.message}\n`; });
+    md += "\n";
+  }
   md += `## Overall Status: ${getOverallStatusText(report.overallStatus)}\n\n`;
 
   md += "---\n";
