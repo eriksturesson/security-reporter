@@ -37,7 +37,7 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm run build
       - run: npm test
-      - run: node --test test/pdf-resource-policy.cjs test/config-trust.cjs test/scan-scope.cjs test/npm-audit-integrity.cjs test/secret-report-privacy.cjs test/scan-coverage.cjs test/management-report.cjs test/docker-hardening.cjs test/declarative-hardening.cjs test/report-identity.cjs test/release-preflight.cjs test/unused-dependencies.cjs
+      - run: node --test test/pdf-resource-policy.cjs test/config-trust.cjs test/scan-scope.cjs test/npm-audit-integrity.cjs test/secret-report-privacy.cjs test/scan-coverage.cjs test/management-report.cjs test/docker-hardening.cjs test/declarative-hardening.cjs test/report-identity.cjs test/release-preflight.cjs test/unused-dependencies.cjs test/package-inventory.cjs
       - name: Render synthetic PDF with sandboxed Chrome
         shell: bash
         run: |
@@ -51,7 +51,9 @@ jobs:
           node dist/cli.js --help
           node dist/cli.js --version
           mkdir release-out
-          npm pack --ignore-scripts --pack-destination release-out
+          npm pack --json --ignore-scripts --pack-destination release-out > release-out/pack.json
+          node tools/verify-package-inventory.cjs release-out/pack.json
+          rm release-out/pack.json
           npm sbom --omit=dev --sbom-format cyclonedx > release-out/sbom.json
           node -e "JSON.parse(require('fs').readFileSync('release-out/sbom.json','utf8'))"
           tmp="$(mktemp -d)"
@@ -89,7 +91,7 @@ jobs:
           set -euo pipefail
           cd release-out
           sha256sum -c SHA256SUMS
-          gh release upload "$RELEASE_TAG" sbom.json --repo "$GITHUB_REPOSITORY"
+          gh release upload "$RELEASE_TAG" sbom.json SHA256SUMS --repo "$GITHUB_REPOSITORY"
 
   publish:
     needs: [verify-and-pack, attach-sbom]

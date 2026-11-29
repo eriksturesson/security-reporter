@@ -107,3 +107,7 @@ Test/build checks inspect configuration in the selected project root; they do no
 ### Unused dependency review (2.0)
 
 The previous archived depcheck analyzer is replaced with bounded static JavaScript/TypeScript parsing using Babel. It reviews direct dependencies and devDependencies in the root package, detects literal imports/re-exports/require/dynamic imports, and treats mentions in scripts, configuration and other string literals conservatively as possible use. `quality.allowUnused` accepts exact package names (not glob patterns). Reports identify **possible removal candidates**, never verified unused packages; review plugins, CLI aliases, generated code and runtime loading before removal. Workspaces, unsupported source syntax, dynamic module specifiers, read failures and scan limits are explicitly not fully assessed. No project modules, scripts or config are executed by this check. Other checks have their own trust boundaries.
+
+### Package inventory verification
+
+Both CI and the release workflow validate the npm pack file inventory before accepting a tarball. Only compiled JavaScript/declarations, README, changelog, security policy, license and package metadata may ship; test fixtures, reports, source maps, environment files and unrelated files fail the gate. The published GitHub release includes the SBOM and SHA256SUMS for the verified archive and SBOM. These checks verify packaging, not that all compiled code is free of sensitive data.

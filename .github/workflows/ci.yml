@@ -31,7 +31,7 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit
       - run: npm run build
       - run: npm test
-      - run: node --test test/pdf-resource-policy.cjs test/config-trust.cjs test/scan-scope.cjs test/npm-audit-integrity.cjs test/secret-report-privacy.cjs test/scan-coverage.cjs test/management-report.cjs test/docker-hardening.cjs test/declarative-hardening.cjs test/report-identity.cjs test/release-preflight.cjs test/unused-dependencies.cjs
+      - run: node --test test/pdf-resource-policy.cjs test/config-trust.cjs test/scan-scope.cjs test/npm-audit-integrity.cjs test/secret-report-privacy.cjs test/scan-coverage.cjs test/management-report.cjs test/docker-hardening.cjs test/declarative-hardening.cjs test/report-identity.cjs test/release-preflight.cjs test/unused-dependencies.cjs test/package-inventory.cjs
       - name: Render a synthetic PDF with sandboxed Chrome
         shell: bash
         run: |
@@ -55,6 +55,14 @@ jobs:
           path: ${{ runner.temp }}/sr-preview/
           if-no-files-found: error
           retention-days: 3
+      - name: Check public registry version (read only)
+        if: matrix.node == 24 && github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm view security-reporter version --registry=https://registry.npmjs.org --json > "$RUNNER_TEMP/current.json"
+          npm view security-reporter versions --registry=https://registry.npmjs.org --json > "$RUNNER_TEMP/versions.json"
+          node -e 'const a=require("node:assert/strict"); const d=process.env.RUNNER_TEMP; const current=require(d+"/current.json"); const versions=require(d+"/versions.json"); a.ok(typeof current==="string" && Array.isArray(versions)); const candidate=require("./package.json").version; console.log("Current public version:",current); console.log("Candidate already published:",versions.includes(candidate))'
       - name: Verify packed CLI without publication
         shell: bash
         run: |
@@ -63,7 +71,8 @@ jobs:
           node dist/cli.js --version
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
-          npm pack --ignore-scripts --pack-destination "$tmp"
+          npm pack --json --ignore-scripts --pack-destination "$tmp" > "$tmp/pack.json"
+          node tools/verify-package-inventory.cjs "$tmp/pack.json"
           npm sbom --omit=dev --sbom-format cyclonedx > "$tmp/sbom.json"
           node -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1])); if(s.bomFormat!=="CycloneDX") process.exit(1)' "$tmp/sbom.json"
           (cd "$tmp" && sha256sum *.tgz sbom.json > SHA256SUMS && sha256sum -c SHA256SUMS)

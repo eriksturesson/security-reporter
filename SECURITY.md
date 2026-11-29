@@ -80,3 +80,5 @@ Executable auto-discovered JavaScript config is denied by default. `--allow-js-c
 The archived depcheck dependency was removed to address the GHSA-g3hv-75wg-m249 dependency chain. Its replacement uses bounded static parsing of source text; no project code/config execution or wildcard matching. It is a heuristic, not an exhaustive dependency graph. Verify the actual current installed-package audit before release.
 
 Secret scanning never includes matched source text in its own finding details. Paths, line numbers and pattern names may still be sensitive. Custom project-local regular expressions are no longer loaded; built-in patterns are heuristic, not exhaustive. Treat all reports as sensitive and review before sharing.
+
+Release inventory is allowlisted and checked before publishing. SHA256SUMS is attached alongside the release SBOM. The checksum is an integrity check, not an independently signed attestation. Do not create a release/tag until the maintainer has verified the intended commit and npm publishing authorization.
