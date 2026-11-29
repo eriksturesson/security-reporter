@@ -4,6 +4,15 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      recovery_tag:
+        description: Existing published release tag (recovery only, run on master)
+        required: false
+        type: string
+      recovery_run_id:
+        description: Original failed Release run ID (recovery only)
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -119,4 +128,68 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$NODE_AUTH_TOKEN"
-          npm publish release-out/*.tgz --ignore-scripts --registry https://registry.npmjs.org
+          npm publish "$PWD"/release-out/*.tgz --ignore-scripts --registry https://registry.npmjs.org
+
+  recover-publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.recovery_tag != '' && inputs.recovery_run_id != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Validate original release and verification run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECOVERY_TAG: ${{ inputs.recovery_tag }}
+          RECOVERY_RUN: ${{ inputs.recovery_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RECOVERY_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$RECOVERY_RUN" =~ ^[0-9]+$ ]]
+          test "$(gh release view "$RECOVERY_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" = false
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$RECOVERY_TAG" --jq .sha)"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RECOVERY_RUN" > "$RUNNER_TEMP/recovery-run.json"
+          jq -e --arg sha "$sha" '.event == "release" and .path == ".github/workflows/release.yml" and .status == "completed" and .conclusion == "failure" and .head_sha == $sha' "$RUNNER_TEMP/recovery-run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RECOVERY_RUN/jobs" > "$RUNNER_TEMP/recovery-jobs.json"
+          jq -e 'any(.jobs[]; .name == "verify-and-pack" and .conclusion == "success") and any(.jobs[]; .name == "attach-sbom" and .conclusion == "success") and any(.jobs[]; .name == "publish" and .conclusion == "failure")' "$RUNNER_TEMP/recovery-jobs.json"
+          mkdir -p "$RUNNER_TEMP/released-evidence"
+          gh release download "$RECOVERY_TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --pattern sbom.json --dir "$RUNNER_TEMP/released-evidence"
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-release
+          path: release-out
+          run-id: ${{ inputs.recovery_run_id }}
+          github-token: ${{ github.token }}
+      - name: Verify original released evidence and exact archive
+        shell: bash
+        env:
+          RECOVERY_TAG: ${{ inputs.recovery_tag }}
+        run: |
+          set -euo pipefail
+          cmp release-out/SHA256SUMS "$RUNNER_TEMP/released-evidence/SHA256SUMS"
+          cmp release-out/sbom.json "$RUNNER_TEMP/released-evidence/sbom.json"
+          cd release-out
+          version="${RECOVERY_TAG#v}"
+          tarball="security-reporter-$version.tgz"
+          test "$(find . -maxdepth 1 -type f -printf '%f\n' | LC_ALL=C sort | paste -sd,)" = "SHA256SUMS,sbom.json,$tarball"
+          test "$(wc -l < SHA256SUMS)" -eq 2
+          grep -Eq "^[a-f0-9]{64}  sbom\\.json$" SHA256SUMS
+          awk -v expected="$tarball" '$2 == expected && length($1) == 64 && $1 ~ /^[a-f0-9]+$/ { found++ } END { exit(found != 1) }' SHA256SUMS
+          sha256sum --strict -c SHA256SUMS
+          tar -xOzf "$tarball" package/package.json | jq -e --arg version "$version" '.name == "security-reporter" and .version == $version'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - run: npm install --global npm@11
+      - name: Publish the original verified archive
+        shell: bash
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          RECOVERY_TAG: ${{ inputs.recovery_tag }}
+        run: |
+          set -euo pipefail
+          test -n "$NODE_AUTH_TOKEN"
+          npm publish "$PWD/release-out/security-reporter-${RECOVERY_TAG#v}.tgz" --ignore-scripts --registry https://registry.npmjs.org
