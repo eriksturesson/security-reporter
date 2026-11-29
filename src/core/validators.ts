@@ -13,12 +13,17 @@ export const runValidation = async (config: GuardianConfig = {}): Promise<Valida
 
   console.log(`🛡️  Running validation for ${projectType} project...\n`);
 
-  // Run all checks in parallel
+  // Disabled groups must not invoke their scanner or external commands.
+  const skipped = (name: string): Promise<CheckResult[]> => Promise.resolve([{
+    name, status: "skip", severity: "info", message: "Check group disabled by configuration",
+  }]);
+
+  // Run enabled checks in parallel
   const [securityResults, qualityResults, dockerResults, testResults] = await Promise.all([
-    runSecurityChecks(config.security || {}, projectType),
-    runQualityChecks(config.quality || {}),
-    runDockerChecks(config.docker || {}),
-    runTestChecks(config.tests || {}),
+    config.security?.enabled === false ? skipped("security") : runSecurityChecks(config.security || {}, projectType),
+    config.quality?.enabled === false ? skipped("quality") : runQualityChecks(config.quality || {}),
+    config.docker?.enabled === false ? skipped("docker") : runDockerChecks(config.docker || {}),
+    config.tests?.enabled === false ? skipped("tests") : runTestChecks(config.tests || {}),
   ]);
 
   // Combine all results
