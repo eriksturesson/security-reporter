@@ -73,3 +73,7 @@ See the full changelog in [CHANGELOG.md](CHANGELOG.md).
 ### Configuration trust boundary
 
 Automatic configuration uses JSON. An auto-discovered `security-reporter.config.js` is rejected unless `--allow-js-config` is explicitly supplied for a trusted project; migrate to `.securityrc.json` or use `--config path/to/config.json`. This intentionally changes previous implicit JavaScript execution. The flag permits arbitrary code with your process privileges; this is not a sandbox. Use an isolated least-privilege environment for untrusted projects and review config options before enabling scans that run external tools.
+
+### Choose scan scope
+
+Use `--no-security`, `--no-quality`, `--no-docker`, or `--no-tests` to skip an entire category, including its subprocesses. In JSON config or the library API, set `enabled: false` inside the relevant `security`, `quality`, `docker` or `tests` object. CLI opt-outs take precedence. Skipped groups are explicitly reported; a fully skipped run is not a passed scan. `--strict` returns nonzero for warnings or an entirely skipped scan. Other skipped checks (for example absent Dockerfile) do not alone fail a partial scan.
