@@ -69,3 +69,7 @@ The library's CI verifies Node.js 22, 24 and 26, installs the packed CLI in a cl
 When scanning a project, treat all generated reports as sensitive until reviewed. Do not upload reports from private projects to public CI, public issues or public artifact storage. Use private, access-controlled report delivery for management reporting. A report describes the checks that actually ran; it does not certify absence of security risk.
 
 See the full changelog in [CHANGELOG.md](CHANGELOG.md).
+
+### Configuration trust boundary
+
+Automatic configuration uses JSON. An auto-discovered `security-reporter.config.js` is rejected unless `--allow-js-config` is explicitly supplied for a trusted project; migrate to `.securityrc.json` or use `--config path/to/config.json`. This intentionally changes previous implicit JavaScript execution. The flag permits arbitrary code with your process privileges; this is not a sandbox. Use an isolated least-privilege environment for untrusted projects and review config options before enabling scans that run external tools.

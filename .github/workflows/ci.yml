@@ -31,7 +31,7 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit
       - run: npm run build
       - run: npm test
-      - run: node --test test/pdf-resource-policy.cjs
+      - run: node --test test/pdf-resource-policy.cjs test/config-trust.cjs
       - name: Render a synthetic PDF with sandboxed Chrome
         shell: bash
         run: |

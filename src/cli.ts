@@ -37,14 +37,14 @@ const safeLoadConfig = (filePath: string): GuardianConfig => {
     const config = JSON.parse(content);
 
     // Validate it's an object
-    if (typeof config !== "object" || config === null) {
+    if (typeof config !== "object" || config === null || Array.isArray(config)) {
       console.error("Config file must contain a JSON object");
       process.exit(1);
     }
 
     return config;
   } catch (error: any) {
-    console.error(`Failed to load config from ${filePath}:`, error.message);
+    console.error("Failed to load config: expected a readable JSON object within the size limit.");
     process.exit(1);
   }
 };
@@ -52,7 +52,7 @@ const safeLoadConfig = (filePath: string): GuardianConfig => {
 /**
  * Load config from file if exists
  */
-const loadConfig = (): GuardianConfig => {
+const loadConfig = (allowJs: boolean): GuardianConfig => {
   const configPaths = [
     ".securityrc.json",
     ".securityrc",
@@ -65,13 +65,18 @@ const loadConfig = (): GuardianConfig => {
   for (const configPath of configPaths) {
     const fullPath = path.join(root, configPath);
     if (fs.existsSync(fullPath)) {
+      if (!configPath.endsWith(".js")) return safeLoadConfig(fullPath);
+      if (!allowJs) {
+        throw new Error("JavaScript config is disabled by default. Use a JSON config or --allow-js-config only for a trusted project.");
+      }
       try {
-        if (configPath.endsWith(".js")) {
-          return require(fullPath);
+        const config = require(fullPath);
+        if (!config || typeof config !== "object" || Array.isArray(config)) {
+          throw new Error("Invalid JavaScript config");
         }
-        return safeLoadConfig(fullPath);
-      } catch (error) {
-        console.error(`Error loading config from ${configPath}:`, error);
+        return config;
+      } catch {
+        throw new Error("Could not load trusted JavaScript config; expected an exported object.");
       }
     }
   }
@@ -125,7 +130,8 @@ program
     "Security and quality reporter for Node.js projects. Scans for vulnerabilities, secrets, and quality issues.",
   )
   .version(getToolVersion())
-  .option("-c, --config <path>", "Path to config file")
+  .option("-c, --config <path>", "Path to JSON config file")
+  .option("--allow-js-config", "Allow executable auto-discovered JavaScript config (trusted projects only)")
   .option("-p, --project-type <type>", `Project type: ${VALID_PROJECT_TYPES.join(", ")}`)
   .option("-f, --format <format>", `Output format: ${VALID_FORMATS.join(", ")}`, "json")
   .option("-o, --output <file>", "Output file (for json/markdown format)")
@@ -156,7 +162,7 @@ program
       }
 
       // Load config from file or use defaults
-      let config: GuardianConfig = options.config ? safeLoadConfig(options.config) : loadConfig();
+      let config: GuardianConfig = options.config ? safeLoadConfig(options.config) : loadConfig(options.allowJsConfig === true);
 
       // Override with CLI options
       if (options.projectType) {
