@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### Security
 
+- Reject auto-discovered executable JavaScript configuration by default; explicit `--allow-js-config` is required for trusted projects. Invalid config errors no longer echo raw parser/provider text.
+
 - Restrict PDF rendering to the report's exact file URL, disable scripts, and redact blocked resource URLs from logs. Verify synthetic reports with sandboxed Chrome in CI.
 - Update Puppeteer and compatible locked dependencies; enforce the High/Critical audit gate in CI.
 
