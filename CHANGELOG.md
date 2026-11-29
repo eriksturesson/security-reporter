@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### Security
 
+- Redact secret source lines before constructing any report; scan comments and `.env.*` variants. Use bounded built-in patterns rather than trusting a scanned project's regex configuration.
+
 - Require a complete, consistent npm audit v2 report before reporting zero vulnerabilities. Failed or malformed responses report unknown status; raw command output and error details are not exposed.
 
 - Reject auto-discovered executable JavaScript configuration by default; explicit `--allow-js-config` is required for trusted projects. Invalid config errors no longer echo raw parser/provider text.

@@ -56,7 +56,7 @@ Highlights
 - Local scans across the **whole project** (not just a `src/` folder — works with `app/`, `lib/`, flat repos, and monorepos): `npm audit`, secret scanning, dependency and license checks, unused/duplicate/outdated dependency analysis, circular import detection, and Dockerfile checks when a Dockerfile is present.
 - Outputs: terminal, JSON, HTML and PDF
 - **Cross-repo history**: every scan is recorded locally (counts only, never file contents or secrets) so `security-reporter dashboard` can show every project you've scanned, its last status, and the trend since its previous scan. Opt out per-run with `--no-history`, or point the history store elsewhere with `SECURITY_REPORTER_HOME`.
-- Scans run locally by default; no data is transmitted externally. `.env` and other potential secrets are scanned locally and masked in reports.
+- Scans run locally by default; no data is transmitted externally. `.env`, `.env.*` and other supported files are scanned locally. Secret findings contain relative file, line, type and a fixed redaction marker, never raw source snippets.
 
   Note: optional registry/network checks are disabled by default. Some underlying tools (for example `npm audit`) may contact the npm registry when run.
 
@@ -79,3 +79,5 @@ Automatic configuration uses JSON. An auto-discovered `security-reporter.config.
 Use `--no-security`, `--no-quality`, `--no-docker`, or `--no-tests` to skip an entire category, including its subprocesses. In JSON config or the library API, set `enabled: false` inside the relevant `security`, `quality`, `docker` or `tests` object. CLI opt-outs take precedence. Skipped groups are explicitly reported; a fully skipped run is not a passed scan. `--strict` returns nonzero for warnings or an entirely skipped scan. Other skipped checks (for example absent Dockerfile) do not alone fail a partial scan.
 
 The npm audit check reports **unknown / warning** if npm cannot run or returns malformed or inconsistent results. Missing npm lockfiles are explicitly skipped; only a successful, complete audit with zero findings can pass. Registry error text and raw subprocess output are not included in reports.
+
+Secret patterns are built into the tool; project-local `config/patterns.json` no longer overrides them (arbitrary regex and suppression risk). Comments and examples are scanned too. Pattern matches are potential secrets, not proof of valid credentials; review locally. Large files, excluded directories, symlinks and unsupported file types are outside the scan coverage.
