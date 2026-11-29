@@ -37,7 +37,7 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm run build
       - run: npm test
-      - run: node --test test/pdf-resource-policy.cjs
+      - run: node --test test/pdf-resource-policy.cjs test/config-trust.cjs test/scan-scope.cjs
       - name: Render synthetic PDF with sandboxed Chrome
         shell: bash
         run: |

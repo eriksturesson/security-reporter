@@ -135,7 +135,7 @@ program
   .option("-p, --project-type <type>", `Project type: ${VALID_PROJECT_TYPES.join(", ")}`)
   .option("-f, --format <format>", `Output format: ${VALID_FORMATS.join(", ")}`, "json")
   .option("-o, --output <file>", "Output file (for json/markdown format)")
-  .option("--strict", "Exit with code 1 on warnings")
+  .option("--strict", "Exit with code 1 on warnings or an entirely skipped scan")
   .option("--no-security", "Skip security checks")
   .option("--no-quality", "Skip quality checks")
   .option("--no-docker", "Skip Docker checks")
@@ -169,9 +169,11 @@ program
         config.projectType = options.projectType as ValidProjectType;
       }
 
-      if (options.security === false) {
-        config.security = { ...config.security, auditLevel: undefined };
-      }
+      // CLI opt-outs take precedence over config and skip the entire group.
+      if (options.security === false) config.security = { ...config.security, enabled: false };
+      if (options.quality === false) config.quality = { ...config.quality, enabled: false };
+      if (options.docker === false) config.docker = { ...config.docker, enabled: false };
+      if (options.tests === false) config.tests = { ...config.tests, enabled: false };
 
       // Run validation
       console.log("🚀 Starting security scan...\n");
@@ -266,7 +268,7 @@ program
       }
 
       // Exit with appropriate code
-      const exitCode = options.strict && report.overallStatus === "warn" ? 1 : getExitCode(report);
+      const exitCode = options.strict && (report.overallStatus === "warn" || report.overallStatus === "skip") ? 1 : getExitCode(report);
 
       if (exitCode !== 0) {
         process.exit(exitCode);

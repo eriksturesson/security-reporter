@@ -148,7 +148,9 @@ export const reportToTerminal = (report: ValidationReport): void => {
         ? "OVERALL STATUS: FAILED - Action Required"
         : report.overallStatus === "warn"
           ? "OVERALL STATUS: WARNING - Review Recommended"
-          : "OVERALL STATUS: PASSED - All Good";
+          : report.overallStatus === "skip"
+          ? "OVERALL STATUS: SKIPPED - No checks completed"
+          : "OVERALL STATUS: PASSED - Completed checks only";
     console.log(`\n${centerText(text, width)}\n`);
   } else {
     const statusDisplay = getOverallStatusDisplay(report.overallStatus);
@@ -373,7 +375,7 @@ const getOverallStatusDisplay = (status: CheckStatus): { text: string; color: st
     case "warn":
       return { text: "⚠️  OVERALL STATUS: WARNING - Review Recommended", color: "yellow" };
     case "pass":
-      return { text: "✅ OVERALL STATUS: PASSED - All Good!", color: "green" };
+      return { text: "✅ OVERALL STATUS: PASSED - Completed checks only", color: "green" };
     default:
       return { text: "⏭️  OVERALL STATUS: SKIPPED", color: "gray" };
   }
@@ -448,6 +450,12 @@ export const reportToMarkdown = (report: ValidationReport): string => {
     md += "\n";
   }
 
+  const skipped = report.checks.filter((c) => c.status === "skip");
+  if (skipped.length > 0) {
+    md += "## Skipped Checks\n\n";
+    skipped.forEach((check) => { md += `- **${check.name}:** ${check.message}\n`; });
+    md += "\n";
+  }
   md += `## Overall Status: ${getOverallStatusText(report.overallStatus)}\n\n`;
 
   md += "---\n";
