@@ -648,7 +648,7 @@ const checkLicenses = async (config: SecurityConfig): Promise<CheckResult> => {
 
 // --- Additional optional checks ---
 
-const checkPublishDryRun = async (config: SecurityConfig): Promise<CheckResult> => {
+export const checkPublishDryRun = async (config: SecurityConfig): Promise<CheckResult> => {
   if (!config.publishDryRun) {
     return {
       name: "publish dry-run",
@@ -659,17 +659,17 @@ const checkPublishDryRun = async (config: SecurityConfig): Promise<CheckResult> 
   }
 
   try {
-    const result = await spawnCommand("npm", ["pack", "--dry-run"], {
+    const result = await spawnCommand("npm", ["pack", "--dry-run", "--ignore-scripts"], {
       timeout: 30000,
       maxBuffer: 10 * 1024 * 1024,
     });
 
+    if (result.code !== 0) throw new Error("pack failed");
     return {
       name: "publish dry-run",
       status: "pass",
       severity: "info",
-      message: "npm pack --dry-run completed",
-      details: result.stdout.slice(0, 8000),
+      message: "npm pack --dry-run --ignore-scripts completed; lifecycle scripts not executed",
       suggestions: ["Review pack output before publishing"],
     };
   } catch (error: any) {
@@ -678,8 +678,7 @@ const checkPublishDryRun = async (config: SecurityConfig): Promise<CheckResult> 
       status: "warn",
       severity: "warning",
       message: "Publish dry-run failed or returned warnings",
-      details: error.stdout || error.message,
-      suggestions: ["Run 'npm pack --dry-run' locally to inspect package contents"],
+      suggestions: ["Run 'npm pack --dry-run --ignore-scripts' locally to inspect package contents"],
     };
   }
 };

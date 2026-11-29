@@ -7,7 +7,7 @@ If you find a security issue in this project, please report it privately to hej@
 What we provide
 
 - Local-first scanning: This tool does not transmit `.env` files or secrets by default.
-- Network checks (registry queries, publish dry-run, SBOM generation) are opt-in and off by default.
+- The default `npm audit` and `npm outdated` checks may contact configured registries and send dependency metadata; optional additional registry checks, package dry-run and dependency-tree export are disabled by default. Do not assume a default scan is offline. Disable the security/quality groups when network queries are inappropriate.
 
 Maintainer contact
 
@@ -35,11 +35,11 @@ Recommended CI release process (high level):
 
 Example notes for maintainers
 
-- Create a repository secret `NPM_TOKEN` (scoped to publish access). CI will write `~/.npmrc`:
+- Create a repository secret `NPM_TOKEN` (scoped to publish access). The existing release workflow publishes only a verified tarball:
 
   ```bash
-  echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" > ~/.npmrc
-  npm publish --registry https://registry.npmjs.org
+  # Actual release workflow uses setup-node registry configuration and a scoped token.
+  npm publish release-out/*.tgz --ignore-scripts --registry https://registry.npmjs.org
   ```
 
 - Generate SBOM in CI (example using Anchore Syft docker image):

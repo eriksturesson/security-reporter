@@ -31,7 +31,7 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit
       - run: npm run build
       - run: npm test
-      - run: node --test test/pdf-resource-policy.cjs test/config-trust.cjs test/scan-scope.cjs test/npm-audit-integrity.cjs test/secret-report-privacy.cjs test/scan-coverage.cjs test/management-report.cjs test/docker-hardening.cjs test/declarative-hardening.cjs test/report-identity.cjs
+      - run: node --test test/pdf-resource-policy.cjs test/config-trust.cjs test/scan-scope.cjs test/npm-audit-integrity.cjs test/secret-report-privacy.cjs test/scan-coverage.cjs test/management-report.cjs test/docker-hardening.cjs test/declarative-hardening.cjs test/report-identity.cjs test/release-preflight.cjs
       - name: Render a synthetic PDF with sandboxed Chrome
         shell: bash
         run: |
@@ -71,6 +71,7 @@ jobs:
           mkdir "$consumer"
           npm install --prefix "$consumer" --ignore-scripts --no-audit --no-fund "$tmp"/security-reporter-*.tgz
           version="$(node -p 'require("./package.json").version')"
+          npm audit --prefix "$consumer" --omit=dev --audit-level=high
           test "$("$consumer/node_modules/.bin/security-reporter" --version)" = "$version"
           test "$("$consumer/node_modules/.bin/sr" --version)" = "$version"
           "$consumer/node_modules/.bin/security-reporter" --help > /dev/null

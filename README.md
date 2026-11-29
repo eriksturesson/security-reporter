@@ -99,3 +99,7 @@ Reports identify the scanned package by its declared name/version, read from the
 ### Preview the report
 
 Pull request CI provides a short-lived `synthetic-report-preview` artifact with HTML, PDF, JSON and page images when the PDF rasterizer is available. The example is a fixed fictional fixture, not a real scan. To generate it locally after building, run `node tools/generate-report-preview.cjs /path/to/dedicated-preview-directory` with a supported browser available. Never upload actual private scan reports to public CI.
+
+### Release and test evidence
+
+Test/build checks inspect configuration in the selected project root; they do not execute tests or builds and do not verify passing tests or coverage. Optional package dry-run uses `npm pack --dry-run --ignore-scripts` and omits raw command output from the report. CI and release verification install the actual tarball in a clean consumer and audit the resulting production dependency tree as well as the repository lockfile. A High/Critical finding blocks release; Moderate findings remain visible.
