@@ -108,6 +108,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      id-token: write
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -115,7 +116,7 @@ jobs:
           path: release-out
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           registry-url: https://registry.npmjs.org
       - run: npm install --global npm@11
       - name: Verify package integrity
@@ -123,11 +124,9 @@ jobs:
         run: sha256sum -c SHA256SUMS
       - name: Publish only the verified tarball
         shell: bash
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
-          test -n "$NODE_AUTH_TOKEN"
+          # npm CLI exchanges the GitHub OIDC identity; no npm token.
           npm publish "$PWD"/release-out/*.tgz --ignore-scripts --registry https://registry.npmjs.org
 
   recover-publish:
@@ -137,6 +136,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      id-token: write
     steps:
       - name: Validate original release and verification run
         shell: bash
@@ -181,15 +181,35 @@ jobs:
           tar -xOzf "$tarball" package/package.json | jq -e --arg version "$version" '.name == "security-reporter" and .version == $version'
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           registry-url: https://registry.npmjs.org
       - run: npm install --global npm@11
       - name: Publish the original verified archive
         shell: bash
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           RECOVERY_TAG: ${{ inputs.recovery_tag }}
         run: |
           set -euo pipefail
-          test -n "$NODE_AUTH_TOKEN"
-          npm publish "$PWD/release-out/security-reporter-${RECOVERY_TAG#v}.tgz" --ignore-scripts --registry https://registry.npmjs.org
+          # Recovery publishes the original verified artifact, not a build of
+          # this master commit. Do not attach misleading source provenance.
+          npm publish "$PWD/release-out/security-reporter-${RECOVERY_TAG#v}.tgz" --ignore-scripts --provenance=false --registry https://registry.npmjs.org
+      - name: Verify actual public registry archive and consumer
+        shell: bash
+        env:
+          RECOVERY_TAG: ${{ inputs.recovery_tag }}
+        run: |
+          set -euo pipefail
+          version="${RECOVERY_TAG#v}"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          for attempt in 1 2 3 4 5; do
+            if npm pack "security-reporter@$version" --ignore-scripts --registry https://registry.npmjs.org --pack-destination "$tmp" --prefer-online; then break; fi
+            test "$attempt" != 5
+            sleep 5
+          done
+          cmp "release-out/security-reporter-$version.tgz" "$tmp/security-reporter-$version.tgz"
+          npm install --prefix "$tmp/consumer" --ignore-scripts --no-audit --no-fund "$tmp/security-reporter-$version.tgz"
+          test "$("$tmp/consumer/node_modules/.bin/security-reporter" --version)" = "$version"
+          test "$("$tmp/consumer/node_modules/.bin/sr" --version)" = "$version"
+          npm audit --prefix "$tmp/consumer" --omit=dev --audit-level=high
+          echo "Verified public archive matches original and both CLI commands work."
