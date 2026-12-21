@@ -23,16 +23,20 @@ jobs:
       matrix:
         node: [22, 24, 26]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # exact v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      # v1.1.0: reuse setup, npm 11 upgrade, and locked install; preserve all security-reporter checks below.
+      - uses: eriksturesson/shared-workflows/actions/node-ci@0aae66ad6cf074412eee82e5474133bdcae593f7 # v1.1.0
+        env:
+          NPM_CONFIG_IGNORE_SCRIPTS: 'true'
+          NPM_CONFIG_AUDIT: 'false'
         with:
           node-version: ${{ matrix.node }}
-          cache: npm
-      - run: npm install --global npm@11
-      - run: npm --version
-      - run: npm ci --ignore-scripts --no-audit
+          npm-version: '11'
+          run-lint: 'false'
+          run-tests: 'false'
+          run-build: 'false'
       - run: npm run build
       - run: npm test
       - run: node --test test/pdf-resource-policy.cjs test/config-trust.cjs test/scan-scope.cjs test/npm-audit-integrity.cjs test/secret-report-privacy.cjs test/scan-coverage.cjs test/management-report.cjs test/docker-hardening.cjs test/declarative-hardening.cjs test/report-identity.cjs test/release-preflight.cjs test/unused-dependencies.cjs test/package-inventory.cjs
@@ -52,7 +56,7 @@ jobs:
           if command -v pdftoppm >/dev/null; then
             pdftoppm -r 120 -png "$RUNNER_TEMP/sr-preview/example-report.pdf" "$RUNNER_TEMP/sr-preview/page"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # exact v7
         if: matrix.node == 24 && github.event_name == 'pull_request'
         with:
           name: synthetic-report-preview
@@ -94,14 +98,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # exact v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: eriksturesson/shared-workflows/actions/node-ci@0aae66ad6cf074412eee82e5474133bdcae593f7 # v1.1.0
+        env:
+          NPM_CONFIG_IGNORE_SCRIPTS: 'true'
+          NPM_CONFIG_AUDIT: 'false'
         with:
-          node-version: 22
-          cache: npm
-      - run: npm install --global npm@11
-      - run: npm --version
-      - run: npm ci --ignore-scripts --no-audit
+          node-version: '22'
+          npm-version: '11'
+          run-lint: 'false'
+          run-tests: 'false'
+          run-build: 'false'
       - run: npm audit --audit-level=high
