@@ -23,11 +23,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
       - run: npm install --global npm@11
@@ -73,7 +73,7 @@ jobs:
           test "$("$tmp/node_modules/.bin/sr" --version)" = "$(node -p 'require("./package.json").version')"
           cd release-out
           sha256sum *.tgz sbom.json > SHA256SUMS
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: verified-release
           path: release-out/
@@ -87,7 +87,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: verified-release
           path: release-out
@@ -110,11 +110,11 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: verified-release
           path: release-out
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
       - name: Prepare clean npm OIDC configuration
@@ -186,7 +186,7 @@ jobs:
           jq -e 'any(.jobs[]; .name == "verify-and-pack" and .conclusion == "success") and any(.jobs[]; .name == "attach-sbom" and .conclusion == "success") and any(.jobs[]; .name == "publish" and .conclusion == "failure")' "$RUNNER_TEMP/recovery-jobs.json"
           mkdir -p "$RUNNER_TEMP/released-evidence"
           gh release download "$RECOVERY_TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --pattern sbom.json --dir "$RUNNER_TEMP/released-evidence"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: verified-release
           path: release-out
@@ -209,7 +209,7 @@ jobs:
           awk -v expected="$tarball" '$2 == expected && length($1) == 64 && $1 ~ /^[a-f0-9]+$/ { found++ } END { exit(found != 1) }' SHA256SUMS
           sha256sum --strict -c SHA256SUMS
           tar -xOzf "$tarball" package/package.json | jq -e --arg version "$version" '.name == "security-reporter" and .version == $version'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
       - name: Prepare clean npm OIDC configuration
