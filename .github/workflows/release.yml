@@ -248,3 +248,28 @@ jobs:
             elif grep -Eqi '^npm (verbose|silly|notice|warn|error) oidc([[:space:]]|$)' "$log"; then
               echo "::error::OIDC was attempted; npm publish failed."
             else
+              echo "::error::No OIDC diagnostic observed; npm publish failed."
+            fi
+            grep -E '^npm error code [A-Z0-9_]+$' "$log" || true
+            exit 1
+          fi
+      - name: Verify actual public registry archive and consumer
+        shell: bash
+        env:
+          RECOVERY_TAG: ${{ inputs.recovery_tag }}
+        run: |
+          set -euo pipefail
+          version="${RECOVERY_TAG#v}"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          for attempt in 1 2 3 4 5; do
+            if npm pack "security-reporter@$version" --ignore-scripts --registry https://registry.npmjs.org --pack-destination "$tmp" --prefer-online; then break; fi
+            test "$attempt" != 5
+            sleep 5
+          done
+          cmp "release-out/security-reporter-$version.tgz" "$tmp/security-reporter-$version.tgz"
+          npm install --prefix "$tmp/consumer" --ignore-scripts --no-audit --no-fund "$tmp/security-reporter-$version.tgz"
+          test "$("$tmp/consumer/node_modules/.bin/security-reporter" --version)" = "$version"
+          test "$("$tmp/consumer/node_modules/.bin/sr" --version)" = "$version"
+          npm audit --prefix "$tmp/consumer" --omit=dev --audit-level=high
+          echo "Verified public archive matches original and both CLI commands work."
